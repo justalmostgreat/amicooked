@@ -34,12 +34,19 @@ trap 'rm -f "$temp/amicooked.sqlite" "$temp/amicooked-link"; rmdir "$temp" 2>/de
 ./dist/amicooked --catalog "$temp/amicooked.sqlite" demo --walkthrough >/dev/null
 mv -f "$temp/amicooked.sqlite" dist/amicooked.sqlite
 mkdir -p "$releases" "$prefix/bin"
+if [ -L "$bin" ] && [ -f "$bin" ] && cmp -s dist/amicooked "$bin" &&
+    cmp -s dist/amicooked.sqlite "$(dirname "$(readlink "$bin")")/amicooked.sqlite"; then
+    "$bin" demo --walkthrough >/dev/null
+    echo "Already current at $bin"
+    exit 0
+fi
 build=$(mktemp -d "$releases/build.XXXXXXXX")
 cp dist/amicooked dist/amicooked.sqlite "$build/"
 "$build/amicooked" demo --walkthrough >/dev/null
 check_target
 ln -s "$build/amicooked" "$temp/amicooked-link"
 mv -f "$temp/amicooked-link" "$bin"
+"$bin" demo --walkthrough >/dev/null
 echo "Installed $bin"
 case ":$PATH:" in
     *":$prefix/bin:"*) echo 'Try  amicooked demo --walkthrough' ;;

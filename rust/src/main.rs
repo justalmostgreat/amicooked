@@ -155,7 +155,7 @@ fn catalog_path(home: &Path, explicit: Option<&Path>, sample: bool) -> Result<Pa
     if let Some(path) = explicit {
         return Ok(path.to_path_buf());
     }
-    let exe = env::current_exe()?;
+    let exe = env::current_exe()?.canonicalize()?;
     let mut bundled = exe.with_file_name("amicooked.sqlite");
     if !bundled.is_file()
         && let Some(project) = exe.ancestors().nth(4)
