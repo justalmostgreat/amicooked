@@ -352,5 +352,47 @@ pub fn text(report: &Report, view: &View) -> String {
     if day(&report.date) > stamp {
         lines.push("Catalog predates today. Check for a newer snapshot in the repository.".into())
     }
-    lines.join("\n")
+    let output = lines.join("\n");
+    if view.share {
+        wrap_share(&output)
+    } else {
+        output
+    }
+}
+
+// Keep evidence and suggested updates visible in a narrow recording window.
+// Long version numbers and package names can be unbroken tokens.
+fn wrap_share(text: &str) -> String {
+    const WIDTH: usize = 78;
+    let mut output = Vec::new();
+    for src in text.lines() {
+        let mut rest = src;
+        let mut indent = "";
+        while rest.chars().count() + indent.len() > WIDTH {
+            let max = rest.char_indices().nth(WIDTH - indent.len()).unwrap().0;
+            let cut = rest[..max].rfind(' ').filter(|i| *i > 4).unwrap_or(max);
+            output.push(format!("{indent}{}", rest[..cut].trim_end()));
+            rest = rest[cut..].trim_start_matches([' ', '·']);
+            indent = "   ";
+        }
+        output.push(format!("{indent}{rest}"));
+    }
+    output.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn long_share_preserves_evidence() {
+        let sample = format!(
+            "   Active environment, import unverified · affected · Advisory fix 1.0.1 · 4 other issues in that fix · 2 processes · TCP none\n\n{}",
+            "a".repeat(200)
+        );
+        let display = wrap_share(&sample);
+        assert!(display.lines().all(|s| s.chars().count() <= 78));
+        assert!(display.contains("1.0.1") && display.contains("TCP none"));
+        assert!(display.contains("\n\n"));
+        assert_eq!(display.matches('a').count(), sample.matches('a').count());
+    }
 }
