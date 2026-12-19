@@ -1,0 +1,42 @@
+am i cooked? 0.3.0
+Public data and software credits
+
+The offline catalog is an adapted index. It selects supported package entries,
+shortens descriptions, normalizes names, indexes aliases and version ranges,
+includes exploitation dates, derives some severity labels and compresses
+records. A separate upstream rule covers the native Brotli decoder. Record
+IDs and package names allow you to look up the underlying advisory. No data
+provider endorses this product. Consult the upstream reports before acting.
+
+OSV data index and provider credits
+https://google.github.io/osv.dev/data/
+https://osv.dev/vulnerability/
+
+GitHub Advisory Database, GitHub and contributors (CC BY 4.0)
+https://github.com/github/advisory-database
+https://github.com/advisories/GHSA-9v8h-qqgm-4m35
+PyPI Advisory Database, Python Packaging Authority and contributors (CC BY 4.0)
+https://github.com/pypa/advisory-database
+OSS-Fuzz, Google and contributors (CC BY 4.0)
+https://github.com/google/oss-fuzz-vulns
+Erlang Ecosystem Foundation (CC BY 4.0)
+https://osv.dev/vulnerability/EEF-CVE-2026-56812
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Global Security Database
+https://osv.dev/vulnerability/GSD-2022-1000008
+
+OpenSSF Malicious Packages and contributors (Apache License 2.0)
+https://github.com/ossf/malicious-packages
+https://www.apache.org/licenses/LICENSE-2.0
+See Apache-2.0.txt for the Apache License 2.0 text.
+
+Homebrew contributors (BSD 2-Clause). See Homebrew-LICENSE.txt.
+https://formulae.brew.sh/api/advisories.json
+https://github.com/Homebrew/homebrew-core
+
+US Cybersecurity and Infrastructure Security Agency
+https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+
+Rust dependencies are pinned in rust/Cargo.lock. Cargo downloads their source archives and license files at build time.
+https://sqlite.org/copyright.html

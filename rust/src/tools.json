@@ -1,0 +1,150 @@
+[
+  {
+    "name": "check_cve",
+    "description": "Does a known CVE or GHSA match packages here? Reports configured, installed, project and cached evidence.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "advisory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "One CVE or GHSA ID, or text containing one."
+        }
+      },
+      "required": [
+        "advisory"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "scan_packages",
+    "description": "Check all supported packages in the owner's scope. Mac scope prioritizes known exploitation and observed exposure. A listener alone cannot prove reachability. Returns top advisories by package.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25,
+          "description": "Number of packages or news items. Default 10."
+        },
+        "minimum_severity": {
+          "type": "string",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "unknown"
+          ]
+        },
+        "known_exploited_only": {
+          "type": "boolean"
+        },
+        "exposure": {
+          "type": "string",
+          "enum": [
+            "running",
+            "network"
+          ],
+          "description": "Mac scope only. Running includes active environments. Network means non-loopback TCP, with reachability unverified."
+        },
+        "since_days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 365,
+          "description": "Limit to advisories published within this many days."
+        },
+        "installed_or_configured": {
+          "type": "boolean",
+          "description": "Skip cache-only and project-only evidence."
+        },
+        "package": {
+          "type": "string",
+          "maxLength": 240,
+          "minLength": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_agent_tools",
+    "description": "Show supported AI tool packages and version certainty. No paths, custom server names, arguments or environment variables.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "latest_cves",
+    "description": "List recent public npm, Python and Homebrew advisories from the local catalog. Use check_cve for personal relevance.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 25,
+          "description": "Number of packages or news items. Default 10."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "fix_prompt",
+    "description": "Prepare a read-only remediation planning prompt for an advisory on this machine. Makes no changes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "advisory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "One CVE or GHSA ID, or text containing one."
+        }
+      },
+      "required": [
+        "advisory"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

@@ -1,0 +1,48 @@
+#!/bin/sh
+# Source install for the current account. Build tools and Git come from your PATH.
+set -eu
+umask 077
+cd "$(dirname "$0")"
+root=$(pwd -P)
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+[ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || fail 'This beta requires an Apple Silicon Mac and a native arm64 Terminal.'
+command -v cargo >/dev/null || fail 'Install the Rust toolchain from https://rustup.rs and try again.'
+/usr/bin/xcrun --find clang >/dev/null || fail 'Install the macOS command line tools with xcode-select --install.'
+prefix=${AMICOOKED_PREFIX:-${CARGO_HOME:-"$HOME/.cargo"}}
+case "$prefix" in /*) ;; *) fail 'Use an absolute installation prefix.' ;; esac
+bin="$prefix/bin/amicooked"
+releases="$prefix/lib/amicooked"
+check_target() {
+    if [ -L "$bin" ]; then
+        case "$(readlink "$bin")" in
+            "$releases"/build.*/amicooked) ;;
+            *) fail "A different command already exists at $bin. Choose another AMICOOKED_PREFIX." ;;
+        esac
+    elif [ -e "$bin" ]; then
+        fail "Existing file left unchanged at $bin. Choose another AMICOOKED_PREFIX."
+    fi
+}
+check_target
+export CARGO_TARGET_DIR="$root/rust/target"
+echo 'am i cooked?    /    Building the Rust scanner locally'
+./scripts/build-native.sh
+echo 'Verifying the bundled advisory database…'
+temp=$(mktemp -d "$root/dist/.catalog.XXXXXXXX")
+trap 'rm -f "$temp/amicooked.sqlite" "$temp/amicooked-link"; rmdir "$temp" 2>/dev/null || true' EXIT
+/usr/bin/gzip -dc data/amicooked.sqlite.gz > "$temp/amicooked.sqlite"
+(cd "$temp" && /usr/bin/shasum -a 256 -c "$root/data/SHA256SUMS")
+./dist/amicooked --catalog "$temp/amicooked.sqlite" demo --walkthrough >/dev/null
+mv -f "$temp/amicooked.sqlite" dist/amicooked.sqlite
+mkdir -p "$releases" "$prefix/bin"
+build=$(mktemp -d "$releases/build.XXXXXXXX")
+cp dist/amicooked dist/amicooked.sqlite "$build/"
+"$build/amicooked" demo --walkthrough >/dev/null
+check_target
+ln -s "$build/amicooked" "$temp/amicooked-link"
+mv -f "$temp/amicooked-link" "$bin"
+echo "Installed $bin"
+case ":$PATH:" in
+    *":$prefix/bin:"*) echo 'Try  amicooked demo --walkthrough' ;;
+    *) printf 'Try  "%s" demo --walkthrough\n' "$bin" ;;
+esac
+echo 'Your packages and assistant settings were left alone.'

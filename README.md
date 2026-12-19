@@ -1,0 +1,84 @@
+# am i cooked?
+
+**A critical CVE just dropped. Is anything on my Mac using it?**
+
+A read-only Rust scanner for Apple Silicon Macs. Check the tools your AI assistants can run, see which vulnerable libraries appear in running processes, and get a short list of fixes. The scanner never installs patches.
+
+## Install
+
+You need macOS on Apple Silicon, Git, Apple's command line tools and a recent [Rust toolchain](https://rustup.rs/) with Cargo. Tested with Rust 1.94.1. Run this in a folder that does not already contain an `amicooked` checkout.
+
+```sh
+git clone --depth 1 https://github.com/justalmostgreat/amicooked.git && cd amicooked && ./install.sh
+```
+
+This downloads the source and locked Rust dependencies, builds the executable on your Mac and verifies the bundled offline database. It installs a link in Cargo's bin directory, normally `~/.cargo/bin`. It does not need administrator privileges, change your shell profile, connect an assistant or schedule a job. The installer leaves an existing unrelated command alone. If the command is outside your PATH, use the path printed by the installer or `./amicooked` from the checkout.
+
+## Try the offline demo
+
+```sh
+amicooked demo --walkthrough
+```
+
+Press Return to move from the finding to a simulated recheck. Press again to exit. The scanner evaluates a real advisory against simulated installation records and a simulated running helper. It does not inventory your Mac during the demo.
+
+```text
+am i cooked?    /    SAMPLE MAC    /    OFFLINE
+
+FIX FIRST   CVE-2026-111497   ·   CRITICAL
+Playwright MCP  →  Node.js 26.12.0  →  Brotli 1.2.0
+```
+
+## Check your Mac
+
+```sh
+amicooked check CVE-2026-111497 --scope mac
+amicooked scan --scope mac --kev --brief
+amicooked scan --scope mac --exposure running
+amicooked scan --scope mac --exposure network
+amicooked scan --scope folders --folder . --depth 6
+```
+
+| Scope | Coverage |
+|---|---|
+| `agents` | Recognized AI client settings and MCP server references |
+| `standard` | Also common npm and Python locations, npx and uv caches and global tools |
+| `mac` | Also Homebrew, selected app and project environments, loaded files and listening TCP sockets |
+| `folders` | Only the project roots you supply with `--folder` |
+
+Without an explicit scope, the scanner uses the saved selection if present and defaults to standard. Use `--kev` to narrow the results to issues on [CISA's known-exploited list](https://github.com/cisagov/kev-data). Use `amicooked prompt CVE-2026-111497 --scope mac` for a fix plan to give an agent. Use `amicooked latest` to browse the bundled feed without checking local packages.
+
+**Installed, loaded and reachable mean different things.** Seeing an affected file loaded is stronger evidence than seeing it in a cache. An active Python environment does not prove a particular module was imported. A client can process hostile data without listening on a port. A package match alone cannot establish whether your Mac was compromised.
+
+## Privacy and limits
+
+Scans run locally. They do not upload your inventory or run discovered commands. Mac scope examines account-visible process metadata via `lsof` and `ps`. Use `--share` for a limited live view before a screenshare. Package names, versions, counts, advisories and suggested actions remain visible. Keep full output and JSON private.
+
+This release includes a **December 19, 2026** snapshot of OSV npm and PyPI records, Homebrew advisories and CISA IDs. No automatic updates are enabled. Check the date in the report. To install a newer release and snapshot when available, run `git pull --ff-only && ./install.sh` from the checkout. You can also use `--catalog PATH` for a compatible local snapshot.
+
+Coverage is limited to supported packages and locations. It excludes macOS itself, arbitrary apps, remote services, browser extensions and container contents. Some Homebrew formulas have no matching advisory data. Review unresolved versions and skipped locations. [Data sources and notices](notices/Sources.txt) · [Evidence and limitations](docs/exposure.md)
+
+## Optional assistant connection
+
+If you choose to connect a local MCP client, give it the absolute path to `amicooked` and the arguments `mcp --scope mac`. For a narrower scope use `mcp --scope standard`. The server supports five read-only tools over standard input and output. It refuses requests to expand the selected scope. The assistant receives summaries including public package names and versions. Your AI provider may process them remotely. For local-only use, stay in Terminal.
+
+## Verify a build
+
+After installing from this checkout, run the following.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored
+./amicooked demo --walkthrough
+```
+
+The test suite reads all 286,262 package advisory records in the bundled snapshot. A record can represent one of several packages affected by a single issue.
+
+## Performance
+
+The Mac scan took a median **359 ms** over nine warm runs on one M5 Max. The executable used approximately 2.8 MiB on disk, with 75 MiB of advisory data. These figures exclude installation and downloads. Your results will depend on your packages and running processes.
+
+![Median offline times for one Apple Silicon Mac](docs/comparison.png)
+
+## Remove
+
+Inspect the installed link with `ls -l "$(command -v amicooked)"`. Remove that link and the corresponding `lib/amicooked` directory under the same prefix. Delete the checkout if you no longer need it. If you registered an MCP client, remove that entry separately.
