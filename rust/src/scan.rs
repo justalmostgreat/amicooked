@@ -1,5 +1,6 @@
 use crate::{
     catalog::{Catalog, Meta, Record, select},
+    component::{self, Component},
     inventory::{AGENT, BREW, CACHE, INSTALLED, Inventory, PROJECT, PYPI, Site, Str, display},
     mac::Exposure,
     versions::{Matcher, Status, Version},
@@ -53,6 +54,12 @@ impl Package {
             DEMO => {
                 "Decoding untrusted data, including web responses, can trigger this issue even without a listening port."
             }
+            "CVE-2026-63374" => {
+                "Requires a redirected TLS connection to certain non-ASCII domains."
+            }
+            "CVE-2026-64847" => {
+                "Check whether AnyIO process workers can write enough error output to stall."
+            }
             "CVE-2026-48710" => {
                 "Check whether a running web app trusts URL paths for access decisions. A local tool using standard input alone does not establish this."
             }
@@ -105,6 +112,8 @@ pub struct Entry {
     pub priority: Option<Str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<Str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub component: Option<Component>,
 }
 #[derive(Serialize, Debug)]
 pub struct Row {
@@ -161,6 +170,10 @@ fn tier(pkg: &Package, e: &Entry, exp: &Exposure) -> usize {
     let network = exp.network == "network";
     let severe = severity(&pkg.level) < 2;
     let exploited = pkg.exploited.is_some();
+    // A Git process is only evidence of the owner. The affected feature is a SASL server.
+    if !exploited && e.component.as_ref().is_some_and(Component::server_only) {
+        return 3;
+    }
     if loaded && (exploited || network && severe) {
         0
     } else if exploited || loaded && (network || severe) || network && severe {
@@ -194,6 +207,9 @@ fn action(p: &Package, e: &Entry, x: &Exposure) -> Str {
     if e.status == Status::Outside {
         return "";
     }
+    if e.status == Status::Unknown && e.component.is_some() {
+        return "Verify the bundled component before changing the owning formula.";
+    }
     if e.status == Status::Unknown {
         return "Confirm the exact version and applicable advisory before changing anything.";
     }
@@ -208,6 +224,9 @@ fn action(p: &Package, e: &Entry, x: &Exposure) -> Str {
             return "Check the deployed version, then update the project's dependency and lockfile together.";
         }
         _ => {}
+    }
+    if e.component.as_ref().is_some_and(Component::server_only) {
+        return "Check for a SASL server. Git's email tool uses the client side.";
     }
     if !x.formula.is_empty() {
         if x.formula == "brotli" && p.label == DEMO {
@@ -228,6 +247,9 @@ fn action(p: &Package, e: &Entry, x: &Exposure) -> Str {
     }
     if webui(p, x) {
         return "Back up Open WebUI, update it with compatible dependencies and recheck its environment.";
+    }
+    if p.name == "anyio" {
+        return "Check Python and app version constraints before updating each environment.";
     }
     if p.name == "litellm" {
         return "Upgrade the project's LiteLLM dependency before serving its proxy and recheck the environment.";
@@ -355,10 +377,14 @@ fn plan(rows: &[Row]) -> Vec<Json> {
                     .map(|v| format!("{} {v}", p.process))
             })
             .collect();
-        out.push(json!({"package":p.name,"version":e.version,"minimum_fix":e.fix,"remaining":e.other_advisories.len(),
+        let mut step = json!({"package":p.name,"version":e.version,"minimum_fix":e.fix,"remaining":e.other_advisories.len(),
             "application":x.application,"processes":x.processes.len(),"tools":tools,"runtimes":runtimes,
             "condition":p.condition,"confidence":p.confidence,"ecosystem":p.ecosystem,"advisory":p.label,
-            "priority":e.priority,"action":e.action,"state":x.state,"network":x.network,"known_exploited":p.exploited.is_some()}));
+            "priority":e.priority,"action":e.action,"state":x.state,"network":x.network,"known_exploited":p.exploited.is_some()});
+        if let Some(component) = &e.component {
+            step["component"] = json!(component);
+        }
+        out.push(step);
     }
     out
 }
@@ -432,7 +458,18 @@ pub fn scan<'a>(
             }
             let mut evidence = vec![];
             for &site in sites {
-                let (status, fix) = matcher.check(record, site.parsed.as_ref());
+                let (mut status, mut fix) = matcher.check(record, site.parsed.as_ref());
+                let component = if mac && status == Status::Affected {
+                    component::inspect(record, site)
+                } else {
+                    None
+                };
+                if let Some(proof) = &component {
+                    status = proof.status;
+                    if status != Status::Affected {
+                        fix = None;
+                    }
+                }
                 if query.is_none() && status == Status::Outside {
                     continue;
                 }
@@ -458,6 +495,7 @@ pub fn scan<'a>(
                     exposure: None,
                     priority: None,
                     action: None,
+                    component,
                 };
                 if mac {
                     let resource = !record.resource.is_empty();
@@ -503,22 +541,6 @@ pub fn scan<'a>(
         }
     }
     rows.sort_by(sorting);
-    let status = if query.is_some() && packages.is_empty() {
-        "unsupported"
-    } else if let Some(r) = rows.first() {
-        r.status.label()
-    } else if inv.sites.is_empty() {
-        "empty"
-    } else if query.is_some() {
-        "absent"
-    } else {
-        "clear"
-    };
-    let mut counts = [0; 3];
-    for row in &rows {
-        counts[row.status as usize] += 1
-    }
-    let counts = json!({"affected":counts[0],"unknown":counts[1],"outside":counts[2]});
     if query.is_none() {
         rows.retain_mut(|r| {
             if filter.kev && r.pkg.exploited.is_none()
@@ -554,6 +576,23 @@ pub fn scan<'a>(
     if filter.installed_only {
         rows.sort_by(sorting);
     }
+    // The JSON status, counts and fix plan describe the same filtered rows.
+    let status = if query.is_some() && packages.is_empty() {
+        "unsupported"
+    } else if let Some(r) = rows.first() {
+        r.status.label()
+    } else if inv.sites.is_empty() {
+        "empty"
+    } else if query.is_some() {
+        "absent"
+    } else {
+        "clear"
+    };
+    let mut counts = [0; 3];
+    for row in &rows {
+        counts[row.status as usize] += 1
+    }
+    let counts = json!({"affected":counts[0],"unknown":counts[1],"outside":counts[2]});
     let exposure_summary = mac.then(|| overview(&rows, &stats["mac"]));
     let fix_plan = mac.then(|| plan(&rows));
     Ok(Report {

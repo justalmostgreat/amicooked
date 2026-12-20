@@ -1,4 +1,5 @@
 mod catalog;
+mod component;
 mod demo;
 mod discovery;
 mod inventory;

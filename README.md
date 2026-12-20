@@ -56,6 +56,8 @@ Scans run locally. They do not upload your inventory or run discovered commands.
 
 This release includes a **December 19, 2026** snapshot of OSV npm and PyPI records, Homebrew advisories and CISA IDs. No automatic updates are enabled. Check the date in the report. To install a newer release and snapshot when available, run `git pull --ff-only && ./install.sh` from the checkout. You can also use `--catalog PATH` for a compatible local snapshot.
 
+For three specific Homebrew matches in ExifTool and Git, Mac scope also [checks what the installed build actually contains](docs/exposure.md#when-the-warning-is-about-a-component). A component may be present even if the affected feature is never used.
+
 Coverage is limited to supported packages and locations. It excludes macOS itself, arbitrary apps, remote services, browser extensions and container contents. Some Homebrew formulas have no matching advisory data. Review unresolved versions and skipped locations. [Data sources and notices](notices/Sources.txt) · [Evidence and limitations](docs/exposure.md)
 
 ## Optional assistant connection

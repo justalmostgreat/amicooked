@@ -54,6 +54,16 @@ Version matching runs locally. The catalog uses [OSV](https://google.github.io/o
 
 The catalog also has an explicit [upstream Brotli decoder mapping](https://github.com/advisories/GHSA-9v8h-qqgm-4m35) when Homebrew lacks its own entry. It accounts for fixed branches 1.0.10, 1.1.1 and 1.2.1. Only a mapped decoder counts as live evidence for that issue. A formula bundling a separate copy needs its own update. Lookups in this source release are offline and use a dated local snapshot.
 
+## When the warning is about a component
+
+A Homebrew package can change what it ships while a catalog rule still covers the whole package. In Mac scope, three specific matches now get an extra read-only check for each installed copy.
+
+- **ExifTool and certificate trust** · For [CVE-2024-39689](https://github.com/advisories/GHSA-248v-346w-9cwc), the scanner looks for the affected root in the bundled certificate store. It can also recognize a Homebrew build that omits the Mozilla::CA module.
+- **ExifTool and compression** · For [CVE-2020-8927](https://nvd.nist.gov/vuln/detail/CVE-2020-8927), the scanner checks the formula, install receipts, the decoder link in the compiled module and its installed target. An old static copy may still need manual verification.
+- **Git and server authentication** · For [CVE-2026-86219](https://www.cve.org/CVERecord?id=2026-86219), the scanner reads the bundled Perl module version. An affected version remains visible and still counts for severity checks. The flaw involves server authentication. Git's email tool is a client. Seeing a Git process alone cannot establish that the affected server code ran.
+
+If the evidence is missing or inconsistent, the result stays unverified. A targeted `check` also shows copies that passed the component check. Other formula matches still rely on advisory ranges. None of these checks executes a discovered program or certifies a package's integrity.
+
 ## JSON for local tools
 
-`stats.mac` describes visibility and the formula inventory. `exposure_summary` counts distinct processes and CISA IDs in the displayed rows. `rows[].evidence[].exposure` separates the runtime state from network evidence and lists each observed process. Read `proof` and `network` together for that same process. `fix_plan` summarizes the prioritized work. A filtered scan keeps full inventory counts in `counts` and the number of returned rows in `returned`.
+`stats.mac` describes visibility and the formula inventory. `exposure_summary` counts distinct processes and CISA IDs in the displayed rows. `rows[].evidence[].exposure` separates the runtime state from network evidence and lists each observed process. Read `proof` and `network` together for that same process. `fix_plan` summarizes the prioritized work. When present, `rows[].evidence[].component` gives the component name, optional version, verdict and reason. In the Rust scanner as of 0.3.1, `status`, `counts`, `returned` and `fix_plan` reflect the active scan filters. The inventory totals in `stats` still describe the entire scope.

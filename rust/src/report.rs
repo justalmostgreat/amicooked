@@ -124,8 +124,27 @@ pub fn text(report: &Report, view: &View) -> String {
         {
             "Affected versions found only in cache"
         }
+        "affected"
+            if report
+                .rows
+                .iter()
+                .flat_map(|r| &r.evidence)
+                .filter(|e| e.status == Status::Affected)
+                .all(|e| e.component.as_ref().is_some_and(|c| c.server_only())) =>
+        {
+            "Affected server module found. Server use is unverified."
+        }
         "affected" => "Affected versions found",
         "unknown" => "Needs verification",
+        "outside"
+            if report
+                .rows
+                .iter()
+                .flat_map(|r| &r.evidence)
+                .any(|e| e.component.is_some()) =>
+        {
+            "No affected component found for this advisory"
+        }
         "outside" => "Observed versions are outside the affected range",
         "unsupported" => "No usable advisory for a supported package",
         "absent" => "No matching package in the checked locations",
@@ -272,6 +291,17 @@ pub fn text(report: &Report, view: &View) -> String {
                 if view.share {
                     detail = format!("   {} · {}", state(e), e.status.label());
                 }
+                if let Some(component) = &e.component {
+                    detail = format!("   {}", state(e));
+                    if !view.share {
+                        let _ = write!(detail, " {}", version(e.version.as_deref()));
+                    }
+                    let _ = write!(detail, " · {}", component.name);
+                    if let Some(v) = component.version.as_deref() {
+                        let _ = write!(detail, " {}", version(Some(v)));
+                    }
+                    let _ = write!(detail, " · {}", component.reason);
+                }
                 if let Some(v) = e.fix.as_deref() {
                     let _ = write!(detail, " · Advisory fix {}", version(Some(v)));
                 }
@@ -322,7 +352,10 @@ pub fn text(report: &Report, view: &View) -> String {
             {
                 lines.push(format!("   {action}"))
             }
-            if let Some(condition) = p.condition.filter(|c| !c.is_empty() && !view.share) {
+            if let Some(condition) = p
+                .condition
+                .filter(|c| !c.is_empty() && (!view.share || shown == 1))
+            {
                 lines.push(format!("   {condition}"))
             }
         }
@@ -350,7 +383,9 @@ pub fn text(report: &Report, view: &View) -> String {
         warnings, stats["unresolved"]
     ));
     if day(&report.date) > stamp {
-        lines.push("Catalog predates today. Check for a newer snapshot in the repository.".into())
+        lines.push(
+            "Snapshot predates today (UTC). Check the repository for a newer snapshot.".into(),
+        )
     }
     let output = lines.join("\n");
     if view.share {

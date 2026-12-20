@@ -72,6 +72,10 @@ pub fn display(home: &Path, path: &Path) -> String {
 }
 
 pub fn read_file(path: &Path, limit: u64) -> io::Result<String> {
+    String::from_utf8(read_bytes(path, limit)?).map_err(|_| io::ErrorKind::InvalidData.into())
+}
+
+pub fn read_bytes(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     #[cfg(target_os = "macos")]
     let flags = libc::O_NOFOLLOW_ANY;
     #[cfg(not(target_os = "macos"))]
@@ -89,8 +93,8 @@ pub fn read_file(path: &Path, limit: u64) -> io::Result<String> {
     if !info.is_file() || info.len() > limit {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    let mut data = String::with_capacity(info.len() as usize + 1);
-    file.take(info.len() + 1).read_to_string(&mut data)?;
+    let mut data = Vec::with_capacity(info.len() as usize + 1);
+    file.take(info.len() + 1).read_to_end(&mut data)?;
     if data.len() as u64 != info.len() {
         return Err(io::ErrorKind::InvalidData.into());
     }
