@@ -4,7 +4,55 @@
 
 A read-only Rust scanner for Apple Silicon Macs. Check the tools your AI assistants can run, see which vulnerable libraries appear in running processes, and get a short list of fixes. The scanner never installs patches.
 
-## Install
+## Install through Codex or Claude Code
+
+Open a fresh **local** chat on the Apple Silicon Mac you want to check. Choose an empty folder you control. Paste this message.
+
+```text
+Install https://github.com/justalmostgreat/amicooked on this Mac.
+Follow the README to connect it to this assistant for future chats.
+Run a read-only scan now. Tell me what’s running, what to fix
+first and what you couldn’t check. Don’t patch anything.
+```
+
+Review any requests to download code, build it and save the connection. The first build needs Git, Apple's command line tools and a current [Rust toolchain](https://rustup.rs/) with Cargo. If anything is missing, the assistant should explain what to install first.
+
+The first scan can run in this chat. Once connected, start another local chat and try **“Hey, am I cooked? Use amicooked to check my Mac.”** Type `/mcp` to check the connection. If the server is missing, restart the client and check again.
+
+The scanner works offline after installation. The chat can receive package names, versions and findings. For a check that stays entirely on your Mac, use the [Terminal instructions](#install-in-terminal).
+
+<details>
+<summary>Setup steps for the assistant</summary>
+
+1. Check for a native Apple Silicon environment (`uname -sm` should report `Darwin arm64`), Git, `xcrun --find clang`, Rust and Cargo. Explain any missing prerequisites. Get approval before installing extra software.
+2. Review the source and installer. Use the [source install](#install-in-terminal) below in a fresh directory, or use a verified checkout of this repository. Keep unrelated projects intact. After it succeeds, use the **absolute installed command** printed by the installer. The default is `$HOME/.cargo/bin/amicooked`. The installer builds the scanner and leaves assistant settings alone.
+3. With the user's request for a connection, register **only the current client** for this user. Use a trusted directory. Skip registration for a one-time check. Reuse a matching registration and avoid overwriting unrelated settings. Replace the default path below if the installer reported a custom prefix.
+
+**Codex** · [Local MCP configuration](https://developers.openai.com/codex/mcp/)
+
+```sh
+codex mcp add amicooked -- "$HOME/.cargo/bin/amicooked" mcp --scope mac
+```
+
+**Claude Code** · [User scope](https://code.claude.com/docs/en/mcp#user-scope)
+
+```sh
+claude mcp add --transport stdio --scope user amicooked -- "$HOME/.cargo/bin/amicooked" mcp --scope mac
+```
+
+If the client command is unavailable, report that the connection is pending. For manual setup, use a local STDIO server named `amicooked`, the absolute installed command and separate arguments `mcp`, `--scope`, `mac`. A user-level registration is available across that client's projects. Choose `standard` instead of `mac` for a narrower check without process inspection.
+
+4. Run the first check directly, even if this chat has not loaded the new tools yet.
+
+```sh
+"$HOME/.cargo/bin/amicooked" scan --scope mac --share
+```
+
+5. Report the result, catalog date and visibility limits. Distinguish an installed copy from a loaded one. If connectivity is available, verify the `scan_packages` tool separately. Keep raw paths and full JSON out of chat. Leave packages and schedules alone.
+
+</details>
+
+## Install in Terminal
 
 You need macOS on Apple Silicon, Git, Apple's command line tools and a recent [Rust toolchain](https://rustup.rs/) with Cargo. Tested with Rust 1.94.1. Run this in a folder that does not already contain an `amicooked` checkout.
 

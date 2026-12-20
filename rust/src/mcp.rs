@@ -176,6 +176,12 @@ impl Server<'_> {
             _ => return err(-32601, "Method not found"),
         };
         if modern {
+            // MCP 2026-07-28 requires cache hints for discovery and lists.
+            // Only the server and tool descriptions qualify, never scan results.
+            if matches!(method, "server/discover" | "tools/list") {
+                result["ttlMs"] = json!(60_000);
+                result["cacheScope"] = json!("private");
+            }
             result["resultType"] = json!("complete");
             result["_meta"] = json!({"io.modelcontextprotocol/serverInfo":info});
         }
@@ -224,6 +230,54 @@ pub fn serve(runtime: &Runtime) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn discovery_and_tool_list_have_cache_hints_on_modern_connections_only() {
+        // Exercise the same two requests Codex uses before it exposes any tools.
+        let home = tempfile::tempdir().unwrap();
+        let runtime = Runtime {
+            home: home.path().to_owned(),
+            scope: "standard".into(),
+            folders: vec![],
+            depth: 8,
+            catalog: None,
+        };
+        let mut server = Server {
+            runtime: &runtime,
+            tools: serde_json::from_str(include_str!("tools.json")).unwrap(),
+            calls: VecDeque::new(),
+        };
+        let mut reply = |method, params| {
+            server
+                .respond(json!({"jsonrpc":"2.0","id":1,"method":method,"params":params}))
+                .unwrap()["result"]
+                .clone()
+        };
+        let meta = json!({"_meta":{(VERSION_KEY): MODERN}});
+        for method in ["server/discover", "tools/list"] {
+            let value = reply(method, meta.clone());
+            assert_eq!(value["resultType"], "complete");
+            assert!(value["ttlMs"].is_u64());
+            assert_eq!(value["cacheScope"], "private");
+            assert_eq!(
+                value["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
+                "amicooked"
+            );
+        }
+        assert_eq!(reply("server/discover", json!({}))["cacheScope"], "private");
+        let legacy = reply("tools/list", json!({}));
+        assert_eq!(legacy["tools"], reply("tools/list", meta.clone())["tools"]);
+        assert_eq!(legacy["tools"].as_array().unwrap().len(), 5);
+        for result in [
+            legacy,
+            reply("ping", meta.clone()),
+            reply(
+                "tools/call",
+                json!({"name":"scan_packages","arguments":{"scope":"mac"},"_meta":meta["_meta"]}),
+            ),
+        ] {
+            assert!(result.get("ttlMs").is_none() && result.get("cacheScope").is_none());
+        }
+    }
     #[test]
     fn schema() {
         let defs: Value = serde_json::from_str(include_str!("tools.json")).unwrap();

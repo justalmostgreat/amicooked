@@ -1,4 +1,4 @@
-am i cooked? 0.3.1
+am i cooked? 0.3.2
 Public data and software credits
 
 The offline catalog is an adapted index. It selects supported package entries,
