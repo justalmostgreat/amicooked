@@ -1,0 +1,4 @@
+interface:
+  display_name: "Am I Cooked?"
+  short_description: "Check Mac package warnings and explain the next step"
+  default_prompt: "Use $amicooked to explain a fictional warning first, without inspecting this Mac."

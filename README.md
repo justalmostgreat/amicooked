@@ -4,6 +4,28 @@
 
 A read-only Rust scanner for Apple Silicon Macs. Check the tools your AI assistants can run, see which vulnerable libraries appear in running processes, and get a short list of fixes. The scanner never installs patches.
 
+## Try Court Timer right here
+
+**This is a sample. Nothing on your Mac was checked or changed.** You can read the whole example without Python, an assistant or a scanner.
+
+A pretend Mac has a tool called Court Timer. One copy of Sample Library version 1.0 is loaded by the running timer. Another copy appears only in an old download cache. The example advisory applies to 1.0. A simulated update replaces the running copy with 1.1 and the timer restarts. The simulated recheck finds 1.0 only in the cache.
+
+The timer was using the first copy, so that one came first. The cached copy matters if someone reuses it. Neither observation proves a break-in.
+
+## Add the skill to an assistant
+
+If you already have Codex or Claude Code, you can try the same example in chat. From the repository folder, choose one command. The [skill guide](assistant/README.md) covers switching assistants and undoing the copy.
+
+- Codex only — `python3 assistant/install-skill.py codex`
+- Claude Code only — `python3 assistant/install-skill.py claude`
+- Both — `python3 assistant/install-skill.py both`
+
+Add `--check` to preview the destination. The installer requires Python 3.9 or later. It copies four text files per assistant and leaves scanner settings alone. It does not check whether an assistant is installed.
+
+In a new chat, try `$amicooked` in Codex or `/amicooked` in Claude Code and say **“Show the example without checking my Mac.”** The example shows why an old library in a running app deserves attention ahead of the same library in a cache. A warning alone cannot establish a break-in.
+
+When you want to check your own Mac, choose the [scope and connection](assistant/skills/amicooked/references/connect.md) first. The instructions below request a real inventory. The built-in catalog is a December 19, 2026 snapshot and can miss newer advisories.
+
 ## Install through Codex or Claude Code
 
 Open a fresh **local** chat on the Apple Silicon Mac you want to check. Choose an empty folder you control. Paste this message.
