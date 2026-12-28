@@ -77,8 +77,9 @@ def main(directory,out):
     guide=(SOURCE/"scripts/quick-guide.template.md").read_text(encoding="utf-8")
     assert guide.count("{{RUN}}")==guide.count("{{SOURCE}}")==1
     (out/"QUICK.md").write_bytes(guide.replace("{{RUN}}",command).replace("{{SOURCE}}",quick).encode())
-    prompt=(f"Use the one command in {RAW}QUICK.md to run Am I Affected once on this project. "
-            "Unsigned preview. No install or edits. Show just the card. Details from the same result on request.")
+    prompt=(f"Am I Affected? Read {RAW}QUICK.md with your web reader. "
+            "Run its one Python command here with internet access. Unsigned preview. "
+            "No install or edits. Show just the card. Keep the result for Details.")
     assert len(prompt)<=280 and prompt.isascii()
     (out/"PROMPT.txt").write_bytes((prompt+"\n").encode())
     print("go.py SHA-256", digest(quick.encode()))

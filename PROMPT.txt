@@ -1,1 +1,1 @@
-Use the one command in https://raw.githubusercontent.com/justalmostgreat/amicooked/v0.5.3/QUICK.md to run Am I Affected once on this project. Unsigned preview. No install or edits. Show just the card. Details from the same result on request.
+Am I Affected? Read https://raw.githubusercontent.com/justalmostgreat/amicooked/v0.5.3/QUICK.md with your web reader. Run its one Python command here with internet access. Unsigned preview. No install or edits. Show just the card. Keep the result for Details.

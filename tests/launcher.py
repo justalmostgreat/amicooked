@@ -55,7 +55,11 @@ assert hashlib.sha256((release/'go.py').read_bytes()).hexdigest() in command
 assert (release/'PROMPT.txt').read_text().strip() in (source/'README.md').read_text()
 assert (release/'QUICK.md').read_bytes()==(source/'QUICK.md').read_bytes()
 assert (release/'PROMPT.txt').read_bytes()==(source/'PROMPT.txt').read_bytes()
-assert 'v0.5.3/QUICK.md' in (source/'PROMPT.txt').read_text()
+line=(source/'PROMPT.txt').read_text().strip()
+assert line.isascii() and len(line)<=280 and len(line.splitlines())==1
+assert line.count("https://")==1 and "v0.5.3/QUICK.md with your web reader" in line
+assert "one Python command" in line and "No install or edits." in line
+assert "just the card" in line and "Keep the result for Details" in line
 argv=shlex.split(command)
 assert argv[:3]==['python3','-IS','-c'] and len(argv)==4
 launcher=(release/'go.py').read_bytes()
