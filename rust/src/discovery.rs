@@ -50,8 +50,8 @@ impl Inventory {
         let mut children = vec![];
         let entries = || -> io::Result<_> {
             let meta = fs::symlink_metadata(root)?;
-            if meta.is_symlink() {
-                return Err(io::Error::from_raw_os_error(libc::ELOOP));
+            if !meta.is_dir() || crate::platform::redirected(root)? {
+                return Err(io::ErrorKind::InvalidInput.into());
             }
             if !meta.is_dir() {
                 return Err(io::ErrorKind::NotADirectory.into());
@@ -74,7 +74,7 @@ impl Inventory {
                     e.kind(),
                     io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
                 ) => {}
-            Err(e) if e.raw_os_error() == Some(libc::ELOOP) => {
+            Err(e) if e.kind() == io::ErrorKind::InvalidInput => {
                 self.issue(root, "Skipped a symbolic link.")
             }
             Err(_) => self.issue(root, "Folder could not be read."),
@@ -120,24 +120,49 @@ impl Inventory {
                 }
             }
         }
+        #[cfg(windows)]
+        self.site_packages(&root.join("Lib/site-packages"), kind);
         self.site_packages(&root.join("site-packages"), kind)
     }
     fn defaults(&mut self) {
         let home = self.home.clone();
         for (agent, path) in CONFIGS {
-            self.inspect(&home.join(path), AGENT, agent)
+            let mut directory = path.to_owned();
+            if !cfg!(target_os = "macos") {
+                directory = directory.replace(
+                    "Library/Application Support/",
+                    if cfg!(windows) {
+                        "AppData/Roaming/"
+                    } else {
+                        ".config/"
+                    },
+                );
+            }
+            self.inspect(&home.join(directory), AGENT, agent)
         }
         if self.scope == "agents" {
             return;
         }
-        for root in self.children(&home.join(".npm/_npx")) {
+        let npx = if cfg!(windows) {
+            "AppData/Local/npm-cache/_npx"
+        } else {
+            ".npm/_npx"
+        };
+        for root in self.children(&home.join(npx)) {
             let modules = root.join("node_modules");
             self.npm(&modules, CACHE, 0);
             if !modules.exists() {
                 self.inspect(&root.join("package-lock.json"), CACHE, "")
             }
         }
-        for cache in [".cache/uv", "Library/Caches/uv"] {
+        for cache in [
+            ".cache/uv",
+            if cfg!(windows) {
+                "AppData/Local/uv/cache"
+            } else {
+                "Library/Caches/uv"
+            },
+        ] {
             for namespace in self.children(&home.join(cache)) {
                 let n = filename(&namespace);
                 if !(n.starts_with("archive-v") || n.starts_with("environments-v")) {
@@ -163,7 +188,28 @@ impl Inventory {
         for root in [".nvm/versions/node", ".pyenv/versions", "Library/Python"] {
             bases.extend(self.children(&home.join(root)))
         }
-        if self.system {
+        if cfg!(windows) {
+            self.npm(&home.join("AppData/Roaming/npm/node_modules"), INSTALLED, 0);
+            bases.extend(self.children(&home.join("AppData/Local/Programs/Python")));
+            bases.extend(self.children(&home.join("AppData/Roaming/Python")));
+            self.inspect(
+                &home.join("AppData/Roaming/Composer/vendor/composer/installed.json"),
+                INSTALLED,
+                "",
+            );
+        } else {
+            for dir in [".config/composer", ".composer"] {
+                self.inspect(
+                    &home.join(dir).join("vendor/composer/installed.json"),
+                    INSTALLED,
+                    "",
+                );
+            }
+        }
+        if self.system && cfg!(target_os = "linux") {
+            bases.extend([PathBuf::from("/usr/local"), PathBuf::from("/usr")]);
+        }
+        if self.system && cfg!(target_os = "macos") {
             bases.extend([PathBuf::from("/usr/local"), PathBuf::from("/opt/homebrew")]);
             bases.extend(self.children(Path::new("/Library/Frameworks/Python.framework/Versions")));
         }
@@ -183,7 +229,7 @@ impl Inventory {
         }
     }
     fn project(&mut self, root: &Path) {
-        if !root.is_dir() || root.is_symlink() {
+        if !root.is_dir() || crate::platform::redirected(root).unwrap_or(true) {
             self.issue(root, "This folder is unavailable. Choose it again.");
             return;
         }
@@ -214,6 +260,11 @@ impl Inventory {
                     continue;
                 };
                 if ty.is_dir() {
+                    #[cfg(windows)]
+                    if crate::platform::redirected(&entry.path()).unwrap_or(true) {
+                        self.issue(&entry.path(), "Skipped a linked directory.");
+                        continue;
+                    }
                     if name.to_ascii_lowercase().contains("venv")
                         && entry.path().join("pyvenv.cfg").is_file()
                     {
@@ -250,6 +301,13 @@ impl Inventory {
                 self.python(&path, INSTALLED);
                 continue;
             }
+            if files.contains("composer.lock") {
+                self.inspect(&path.join("composer.lock"), PROJECT, "")
+            } else if files.contains("composer.json") {
+                self.inspect(&path.join("composer.json"), PROJECT, "")
+            }
+            // Inspect just the fixed metadata path, never traverse vendor scripts.
+            self.inspect(&path.join("vendor/composer/installed.json"), INSTALLED, "");
             let modules = path.join("node_modules");
             if modules.is_dir() {
                 self.npm(&modules, INSTALLED, 0)
@@ -303,6 +361,16 @@ impl Inventory {
                 self.project(folder)
             }
         }
+        #[cfg(not(target_os = "macos"))]
+        if self.scope == "device" && self.system {
+            self.mac.snapshot = crate::device::capture(self);
+            if !self.mac.snapshot.files_ok {
+                self.issue(
+                    Path::new("runtime"),
+                    "Only partial native module evidence available.",
+                )
+            }
+        }
         if self.scope == "mac" {
             self.collect_mac();
             if let Some(worker) = capture {
@@ -312,7 +380,7 @@ impl Inventory {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     #[test]

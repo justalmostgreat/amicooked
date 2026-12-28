@@ -281,14 +281,15 @@ fn sorting(a: &Row, b: &Row) -> Ordering {
         .then_with(|| a.pkg.label.cmp(&b.pkg.label))
 }
 
-fn overview(rows: &[Row], mac: &Json) -> Json {
+fn overview(rows: &[Row], evidence: &Json, network_checked: bool) -> Json {
     let mut direct = HashSet::new();
     let mut indirect = HashSet::new();
     let mut network = HashSet::new();
     let mut local = HashSet::new();
     let mut installed = HashSet::new();
     let mut cache = HashSet::new();
-    let mut complete = mac["mappings"] == true && mac["listeners"] == true;
+    let mut complete =
+        evidence["mappings"] == true && (!network_checked || evidence["listeners"] == true);
     for row in rows {
         for entry in &row.evidence {
             if entry.status != Status::Affected {
@@ -314,14 +315,14 @@ fn overview(rows: &[Row], mac: &Json) -> Json {
                     "loopback" => {
                         local.insert(p.pid);
                     }
-                    "unknown" => complete = false,
+                    "unknown" if network_checked => complete = false,
                     _ => {}
                 }
             }
         }
     }
     json!({"loaded_processes":direct.len(),"indirect_only_processes":indirect.difference(&direct).count(),
-        "non_loopback_processes":network.len(),"loopback_only_processes":local.difference(&network).count(),
+        "network_checked":network_checked,"non_loopback_processes":network_checked.then_some(network.len()),"loopback_only_processes":network_checked.then_some(local.difference(&network).count()),
         "visibility":if complete{"available"}else{"incomplete"},
         "installed_or_configured_kev":installed.len(),"additional_cached_kev":cache.difference(&installed).count()})
 }
@@ -404,7 +405,7 @@ fn remaining(fix: &str, eco: &str, records: &[(Record, Matcher)]) -> BTreeSet<St
     let v = Version::parse(eco, fix);
     records
         .iter()
-        .filter(|(rec, m)| m.check(rec, v.as_ref()).0 == Status::Affected)
+        .filter(|(rec, m)| m.check(rec, v.as_ref()).0 != Status::Outside)
         .map(|(rec, _)| rec.display.clone())
         .collect()
 }
@@ -414,13 +415,13 @@ pub fn scan<'a>(
     query: Option<&str>,
     filter: &Filters,
 ) -> Result<Report<'a>> {
-    let mac = inv.scope == "mac";
+    let mac = matches!(inv.scope.as_str(), "mac" | "device");
     let mut stats = inv.stats();
     let mut index: BTreeMap<(&str, &str), Vec<&Site>> = BTreeMap::new();
     for site in &inv.sites {
         index.entry((site.eco, &site.name)).or_default().push(site);
     }
-    if mac {
+    if inv.scope == "mac" {
         let mut covered = HashSet::new();
         let mut formulas: Vec<_> = inv.mac.kegs.iter().collect();
         formulas.sort_by_key(|(_, s)| (&s.name, &s.version));
@@ -439,7 +440,7 @@ pub fn scan<'a>(
     let mut packages = vec![];
     if let Some(id) = query {
         for r in db.by_id(id)? {
-            if mac || r.eco != BREW {
+            if inv.scope == "mac" || r.eco != BREW {
                 targets
                     .entry((r.eco.clone(), r.name.clone()))
                     .or_default()
@@ -483,13 +484,17 @@ pub fn scan<'a>(
                     let affected = fixes
                         .entry(fix)
                         .or_insert_with(|| remaining(fix, eco, all.as_deref().unwrap_or(&records)));
-                    others.extend(affected.iter().filter(|s| **s != record.display).cloned());
+                    others.extend(affected.iter().cloned());
                 }
                 let mut e = Entry {
                     kind: site.kind,
                     status,
                     version: site.version.clone(),
-                    fix: fix.map(str::to_owned),
+                    fix: if others.is_empty() && crate::fix::complete(db, eco) {
+                        fix.map(str::to_owned)
+                    } else {
+                        None
+                    },
                     path: display(&inv.home, &site.path),
                     agent: site.agent,
                     server: site.server.clone(),
@@ -603,7 +608,8 @@ pub fn scan<'a>(
         counts[row.status as usize] += 1
     }
     let counts = json!({"affected":counts[0],"unknown":counts[1],"outside":counts[2]});
-    let exposure_summary = mac.then(|| overview(&rows, &stats["mac"]));
+    let exposure_summary =
+        mac.then(|| overview(&rows, &stats[inv.scope.as_str()], inv.scope == "mac"));
     let fix_plan = mac.then(|| plan(&rows));
     Ok(Report {
         catalog: &db.meta,
@@ -621,4 +627,61 @@ pub fn scan<'a>(
         exposure_filter: filter.exposure.map(str::to_owned),
         daily_warning: None,
     })
+}
+
+#[cfg(test)]
+mod portable_tests {
+    use super::*;
+    #[test]
+    fn native_module_visibility_is_independent_of_listeners() -> Result<()> {
+        use crate::{platform, processes::identity, report};
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path().canonicalize()?;
+        let dir = root.join("node_modules/lodash");
+        std::fs::create_dir_all(&dir)?;
+        let file = dir.join("package.json");
+        let native = dir.join("synthetic.node");
+        std::fs::write(&file, r#"{"name":"lodash","version":"4.17.19"}"#)?;
+        std::fs::write(&native, b"not executable, synthetic metadata")?;
+        let db = Catalog::open(&platform::seed(&root)?)?;
+        let mut inv = Inventory::new(root.clone(), "device", false, 0);
+        inv.inspect(&file, INSTALLED, "");
+        inv.mac.snapshot.files_ok = true;
+        inv.mac
+            .snapshot
+            .mapped
+            .entry(native.clone())
+            .or_default()
+            .insert(41, identity(&native.metadata()?));
+        let filter = Filters {
+            exposure: Some("running"),
+            ..Filters::default()
+        };
+        let r = scan(&inv, &db, None, &filter)?;
+        let summary = r.exposure_summary.as_ref().unwrap();
+        assert!(r.stats.get("mac").is_none() && r.stats["device"]["mappings"] == true);
+        assert_eq!(summary["visibility"], "available");
+        assert_eq!(summary["loaded_processes"], 1);
+        assert!(summary["network_checked"] == false && summary["non_loopback_processes"].is_null());
+        let body = report::text(
+            &r,
+            &report::View {
+                share: true,
+                limit: 3,
+                ..Default::default()
+            },
+        );
+        assert!(
+            body.contains("native files")
+                && !body.contains("No non-loopback")
+                && !body.contains("Homebrew installs")
+        );
+        inv.mac.snapshot.files_ok = false;
+        let missing = scan(&inv, &db, None, &filter)?;
+        assert_eq!(
+            missing.exposure_summary.unwrap()["visibility"],
+            "incomplete"
+        );
+        Ok(())
+    }
 }

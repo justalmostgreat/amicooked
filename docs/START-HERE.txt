@@ -1,0 +1,23 @@
+Am I Affected? 0.5.2
+
+Open your project in a local Codex or Claude Code chat. Ask your assistant
+to use the verified 0.5.2 release for a one-time project check. Keep the ZIP
+next to its START.md guide. You can leave Terminal closed.
+
+The quick check uses temporary files. No install, edits or daily jobs.
+Reply Details for the warning IDs and coverage. The scanner checks public
+lists without sending your package list. The chat provider can see package
+names, versions and results. The coding app can ask for access.
+
+You get one recommendation, the worst credible outcome and the trade-off.
+A warning about a version cannot prove that someone got in. If you want to
+keep the tool, ask for setup. An installed tool can offer one precise change.
+Choose A to edit and recheck or B to leave it alone.
+An edit alone never installs the package. Ask for Undo to restore that edit.
+
+Daily checks stay off unless you request them separately. Offline checks use
+saved data and can miss newer warnings. The chat may still need a connection.
+
+Test build. Mac files lack Apple notarization. Windows files have no verified
+publisher signature. Hashes cannot establish who made the files. Keep system
+protections on and stop if the operating system blocks setup.

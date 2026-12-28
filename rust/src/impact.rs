@@ -45,6 +45,14 @@ pub fn explain(label: &str, name: &str, id: &str, summary: &str) -> Str {
     if label == DEMO && matches!(name, "brotli" | "brotlicffi" | "node" | "nodejs") {
         return BROTLI;
     }
+    // https://github.com/guzzle/guzzle/security/advisories/GHSA-25mq-v84q-4j7r
+    if name == "guzzlehttp/guzzle" && (label == "CVE-2022-31090" || id == "GHSA-25mq-v84q-4j7r") {
+        return "With certain sign-in settings, a redirect could send login details to the wrong site. Someone there could use that account.";
+    }
+    // https://github.com/advisories/GHSA-f2wf-25xc-69c9
+    if name == "guzzlehttp/guzzle" && (label == "CVE-2022-31042" || id == "GHSA-f2wf-25xc-69c9") {
+        return "If this app adds a cookie by hand and follows a redirect to another site, the other site could receive that cookie. A login cookie could let someone use that account.";
+    }
     if EXCLUSIONS.is_match(summary) {
         return UNKNOWN;
     }
@@ -72,6 +80,8 @@ mod tests {
         ] {
             assert_eq!(explain("", "timer", "x", s), UNKNOWN)
         }
+        assert!(explain("CVE-2022-31042", "guzzlehttp/guzzle", "x", "").contains("cookie"));
+        assert_eq!(explain("CVE-2022-31042", "unrelated", "x", ""), UNKNOWN);
         let crash = explain("", "timer", "x", "Denial of service in timer");
         assert!(crash.contains("crash") && !crash.contains("files"));
         assert_eq!(explain(DEMO, "brotli", "x", ""), BROTLI);

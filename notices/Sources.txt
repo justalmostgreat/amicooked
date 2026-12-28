@@ -1,4 +1,4 @@
-Am I Affected? 0.4.0
+Am I Affected? 0.5.2
 Public data and software credits
 
 The offline catalog is an adapted index. It selects supported package entries,
@@ -15,6 +15,16 @@ https://osv.dev/vulnerability/
 GitHub Advisory Database, GitHub and contributors (CC BY 4.0)
 https://github.com/github/advisory-database
 https://github.com/advisories/GHSA-9v8h-qqgm-4m35
+Packagist entries combine the OSV export and public Packagist advisory API.
+Includes data from FriendsOfPHP/security-advisories and GitHub contributors.
+https://packagist.org/apidoc#list-security-advisories
+https://github.com/FriendsOfPHP/security-advisories
+Guzzle release numbers come from public Packagist release metadata.
+https://repo.packagist.org/p2/guzzlehttp/guzzle.json
+https://storage.googleapis.com/osv-vulnerabilities/Packagist/all.zip
+Drupal advisory data from the Drupal security advisories project.
+See Drupal-LICENSE.txt for the MIT notice and terms.
+
 PyPI Advisory Database, Python Packaging Authority and contributors (CC BY 4.0)
 https://github.com/pypa/advisory-database
 OSS-Fuzz, Google and contributors (CC BY 4.0)
@@ -40,5 +50,5 @@ https://github.com/Homebrew/homebrew-core
 US Cybersecurity and Infrastructure Security Agency
 https://www.cisa.gov/known-exploited-vulnerabilities-catalog
 
-Rust dependencies are pinned in rust/Cargo.lock. Cargo downloads their source archives and license files at build time.
+Rust package versions are pinned in rust/Cargo.lock. See Third-party.txt for their notices and runtime credits.
 https://sqlite.org/copyright.html

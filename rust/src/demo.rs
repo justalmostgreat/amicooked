@@ -5,12 +5,11 @@ use crate::{
     processes::Snapshot,
     scan::{DEMO, Filters, Report, scan},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::json;
 use std::{
     env, fs,
     io::{self, IsTerminal, Write},
-    os::unix::fs::MetadataExt,
 };
 
 pub fn sample(db: &Catalog, after: bool) -> Result<Report<'_>> {
@@ -24,7 +23,9 @@ pub fn sample(db: &Catalog, after: bool) -> Result<Report<'_>> {
     let cellar = root.join("Cellar");
     let mut inv = Inventory::new(root.join("empty-home"), "mac", false, 8);
     let pid = std::process::id() + 1;
-    let mut text = format!("p{pid}\0cnode\0\n");
+    let mut snapshot = Snapshot::default();
+    snapshot.files_ok = true;
+    snapshot.names.insert(pid, "node".into());
     for (path, deps) in [
         (
             cellar.join(format!("node/{node}/bin/node")),
@@ -42,15 +43,16 @@ pub fn sample(db: &Catalog, after: bool) -> Result<Report<'_>> {
             dir.parent().unwrap().join("INSTALL_RECEIPT.json"),
             json!({"source":{"tap":"homebrew/core"},"runtime_dependencies":deps}).to_string(),
         )?;
-        text.push_str(&format!(
-            "ftxt\0i{}\0n{}\0\n",
-            path.metadata()?.ino(),
-            path.display()
-        ));
+        snapshot
+            .mapped
+            .entry(path.clone())
+            .or_default()
+            .insert(pid, crate::processes::identity(&path.metadata()?));
+        if path.ends_with("node") {
+            snapshot.executables.insert(pid, "node".into());
+        }
     }
     inv.cellar(&cellar);
-    let mut snapshot = Snapshot::default();
-    snapshot.fields(text.as_bytes(), false);
     snapshot.labels.insert(pid, "Playwright MCP");
     snapshot.labels_ok = true;
     snapshot.tcp_ok = true;
@@ -60,7 +62,10 @@ pub fn sample(db: &Catalog, after: bool) -> Result<Report<'_>> {
 
 pub fn run(db: &Catalog, after: bool, walkthrough: bool) -> Result<()> {
     let tty = io::stdout().is_terminal() && env::var("TERM").as_deref() != Ok("dumb");
-    let interactive = walkthrough && io::stdin().is_terminal() && io::stdout().is_terminal();
+    let interactive = walkthrough
+        && env::var_os("AMIAFFECTED_INTERACTIVE").as_deref() == Some(std::ffi::OsStr::new("1"))
+        && io::stdin().is_terminal()
+        && io::stdout().is_terminal();
     let styled = |text: &str, code: &str| {
         if tty && env::var_os("NO_COLOR").is_none() {
             format!("\x1b[{code}m{text}\x1b[0m")
@@ -159,7 +164,7 @@ pub fn run(db: &Catalog, after: bool, walkthrough: bool) -> Result<()> {
                 )
             );
         }
-        println!("\nSample only. No software on your Mac was checked or changed.");
+        println!("\nSample only. No software on your computer was checked or changed.");
         if interactive {
             print!(
                 "\nPress Return to {}.",
@@ -177,5 +182,48 @@ pub fn run(db: &Catalog, after: bool, walkthrough: bool) -> Result<()> {
             println!()
         }
     }
+    Ok(())
+}
+
+/// Run the real scanner twice on a disposable project. Limit the story to one
+/// validated warning so a sample never promises that every other risk is gone.
+pub fn project(db: &Catalog) -> Result<()> {
+    const WARNING: &str = "CVE-2022-31042";
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    let file = root.join("composer.json");
+    let mut explanation = None;
+    for (release, expected) in [("7.4.3", "affected"), ("7.19.2", "outside")] {
+        fs::write(
+            &file,
+            serde_json::to_vec(&json!({"require":{"guzzlehttp/guzzle":release}}))?,
+        )?;
+        let mut inv = Inventory::new(root.join("fictional"), "folders", false, 0);
+        inv.collect(std::slice::from_ref(&root));
+        let r = scan(&inv, db, Some(WARNING), &Filters::default())?;
+        ensure!(
+            r.status == expected
+                && r.rows
+                    .iter()
+                    .any(|row| row.pkg.name == "guzzlehttp/guzzle"
+                        && row.pkg.ecosystem == "Packagist"),
+            "This catalog does not match the project demo."
+        );
+        if expected == "affected" {
+            explanation = r.rows.iter().find_map(|row| row.worst_case);
+        }
+    }
+    let impact = explanation.context("No impact details for this sample")?;
+    println!("Am I Affected?    /    FICTIONAL PHP PROJECT    /    OFFLINE");
+    println!("A sample shop lists Guzzle 7.4.3 in composer.json. It matches {WARNING}.");
+    println!("What could happen · {impact}");
+    println!(
+        "We found a version in a file. That alone cannot show the shop used it or anyone broke in."
+    );
+    println!("In the sample, the owner approves changing just that version to 7.19.2.");
+    println!(
+        "Recheck · The new declaration is outside the range for this warning. Installed copies and tests still need checking."
+    );
+    println!("Sample only. No software on your computer was checked or changed.");
     Ok(())
 }

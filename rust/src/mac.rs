@@ -164,7 +164,10 @@ impl Mac {
                 .from_reader(records.as_bytes());
             for r in csv.records().flatten() {
                 let Some(first) = r.get(0) else { continue };
-                if !first.ends_with(".so") && !first.ends_with(".dylib") {
+                if ![".so", ".dylib", ".pyd", ".dll"]
+                    .iter()
+                    .any(|s| first.ends_with(s))
+                {
                     continue;
                 }
                 let rel = Path::new(first);
@@ -219,6 +222,24 @@ impl Mac {
                 let link = prefix.join("bin").join(&s.name);
                 out.linked =
                     link.is_symlink() && link.canonicalize().is_ok_and(|p| p.starts_with(keg));
+            }
+        } else if s.eco == crate::inventory::NPM
+            && s.kind == INSTALLED
+            && let Some(root) = s.path.parent()
+        {
+            for path in self.snapshot.mapped.keys() {
+                if let Ok(relative) = path.strip_prefix(root)
+                    && !relative
+                        .components()
+                        .any(|p| p.as_os_str() == "node_modules")
+                    && path.extension().is_some_and(|s| {
+                        matches!(s.to_str(), Some("node" | "dll" | "so" | "dylib"))
+                    })
+                {
+                    for pid in self.snapshot.exact(path) {
+                        pids.insert(pid, "native module");
+                    }
+                }
             }
         } else if s.eco == PYPI && s.kind == INSTALLED {
             let root = s.path.parent().unwrap().parent().unwrap();
@@ -494,7 +515,7 @@ impl Inventory {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::MetadataExt;

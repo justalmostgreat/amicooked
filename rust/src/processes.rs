@@ -1,16 +1,22 @@
 //! Passive observations only. Use fixed OS binaries and immediately discard raw command lines.
-use crate::inventory::{Str, filename};
+use crate::inventory::Str;
+#[cfg(any(target_os = "macos", test))]
+use crate::inventory::filename;
 use serde::Serialize;
+#[cfg(any(target_os = "macos", test))]
+use std::net::IpAddr;
 use std::{
     collections::{BTreeSet, HashMap},
-    io::{self, Read},
-    net::IpAddr,
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
+};
+#[cfg(target_os = "macos")]
+use std::{
+    io::{self, Read},
     process::{Command, Stdio},
     thread,
     time::Duration,
 };
+#[cfg(target_os = "macos")]
 use wait_timeout::ChildExt;
 
 #[derive(Clone, Debug, Serialize, Eq, PartialEq, Ord, PartialOrd)]
@@ -39,6 +45,7 @@ pub fn network_rank(scope: &str) -> usize {
         .position(|k| *k == scope)
         .unwrap_or(4)
 }
+#[cfg(any(target_os = "macos", test))]
 fn binding(addr: &str) -> (Str, u16) {
     let Some((host, port)) = addr.rsplit_once(':') else {
         return ("unknown", 0);
@@ -64,6 +71,7 @@ fn binding(addr: &str) -> (Str, u16) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn run(program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
     let mut child = Command::new(program)
         .args(args)
@@ -101,6 +109,7 @@ fn run(program: &str, args: &[&str]) -> io::Result<Vec<u8>> {
     }
     Ok(data)
 }
+#[cfg(target_os = "macos")]
 fn known_tool(s: &str) -> Str {
     if s.contains("@playwright/mcp") || s.contains("playwright-mcp") {
         return "Playwright MCP";
@@ -141,6 +150,11 @@ pub struct Snapshot {
     pub labels_ok: bool,
 }
 impl Snapshot {
+    #[cfg(not(target_os = "macos"))]
+    pub fn capture() -> Self {
+        Self::default()
+    }
+    #[cfg(target_os = "macos")]
     pub fn capture() -> Self {
         // SAFETY: getuid has no arguments and returns the real uid of this process.
         let uid = unsafe { libc::getuid() }.to_string();
@@ -177,6 +191,7 @@ impl Snapshot {
         out.labels_ok = out.label_helpers().is_ok();
         out
     }
+    #[cfg(any(target_os = "macos", test))]
     pub fn fields(&mut self, bytes: &[u8], tcp: bool) {
         let body = String::from_utf8_lossy(bytes);
         let mut pid = 0;
@@ -243,6 +258,7 @@ impl Snapshot {
             }
         }
     }
+    #[cfg(target_os = "macos")]
     fn label_helpers(&mut self) -> io::Result<()> {
         let ids: Vec<u32> = self
             .names
@@ -285,7 +301,7 @@ impl Snapshot {
             return vec![];
         };
         pids.iter()
-            .filter_map(|(&pid, &inode)| (inode != 0 && meta.ino() == inode).then_some(pid))
+            .filter_map(|(&pid, &inode)| (inode != 0 && identity(&meta) == inode).then_some(pid))
             .collect()
     }
     pub fn describe(&self, pid: u32, proof: Str) -> Process {
@@ -319,6 +335,18 @@ impl Snapshot {
             network,
             listeners,
         }
+    }
+}
+pub fn identity(meta: &std::fs::Metadata) -> u64 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.ino()
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        meta.last_write_time().wrapping_add(meta.file_size()).max(1)
     }
 }
 fn safe_command(s: &str) -> String {

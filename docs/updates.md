@@ -1,28 +1,35 @@
-# How the warning list stays current
+# The warning list
 
-The scanner checks public feeds before each `scan`, `check`, `prompt` or `latest` request. The same check runs for the assistant tools `scan_packages`, `check_cve`, `fix_prompt` and `latest_cves`. The scanner always matches versions locally. It never patches your software.
+The 0.5.2 candidate contains a catalog checked on **December 28, 2026 at 07:09 UTC**. It has 311,857 package records and 1,867 entries from CISA’s known-exploited list. The counts include rows from multiple sources. The same warning can have several entries. The check time says when the app reached the providers. Each provider may have older data.
 
-## What leaves the Mac
+| Package source | Bundled records |
+| --- | ---: |
+| npm | 237,313 |
+| Python on PyPI | 32,031 |
+| PHP on Packagist | 25,071 |
+| Homebrew | 17,442 |
 
-With automatic checks on, the scanner sends HTTPS requests to public data sources. The requests are the same for two people with the same saved catalog, even if their installed software is different. Providers can see an IP address, file tags and requests for changed public warning IDs. The scanner sends no inventory, private paths or user queries to the update feeds. Assistant responses can still share package names, versions and findings with the chat provider.
+## Before each check
 
-- [OSV](https://google.github.io/osv.dev/data/) publishes change lists for npm and PyPI. The updater compares modification dates with the last saved list and fetches new or corrected records from Google Cloud Storage. It verifies removed IDs against OSV before retiring them.
-- [Homebrew](https://github.com/Homebrew/advisory-database) publishes warning records. The scanner checks the source archive tag and parses only advisory JSON in memory. It never extracts or runs repository code.
-- [CISA](https://github.com/cisagov/kev-data) publishes a list of issues attackers have used. This changes priority. It cannot tell you whether someone attacked your computer.
+The scanner checks the public feeds before matching versions locally. It does this for scans, targeted advisory checks, reports requested through the tool server, previewing project fixes and the opt-in daily worker. The demo always uses the bundled list. Applying or undoing a reviewed change never silently downloads a different plan.
 
-## Reading a result
+- [OSV](https://google.github.io/osv.dev/data/) publishes change lists for npm, PyPI and Packagist. The app compares them to saved indexes and retrieves changed public records by advisory ID. The IDs come from the public feeds. They do not depend on what is on the computer.
+- The [Packagist public advisory feed](https://packagist.org/apidoc#list-security-advisories) adds warnings that can arrive ahead of OSV. This is a global download. A local digest avoids rewriting unchanged entries. For PHP, the scanner combines the affected ranges for a shared warning before checking an update. A warning with an unreadable range can block a suggestion.
+- [CISA’s known-exploited catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) adds context about real-world use of a flaw. Its [public data feed](https://github.com/cisagov/kev-data) cannot tell whether this person was attacked.
+- The [Homebrew advisory database](https://github.com/Homebrew/advisory-database) is checked for Mac device scope and the public news view. Ordinary project checks skip that large archive.
 
-- **Checked** means all four sources responded successfully. Their own publication processes can lag. The catalog date records the saved data, which can be older than a successful check that found no changes.
-- **Partial** identifies failed feeds or changes still queued. A healthy source can advance even if another fails. To keep one scan bounded, the updater handles up to 48 changed records for each of npm and PyPI per check. Repeat `amiaffected-mac latest --limit 1` to catch up without inspecting any local software.
-- **Update unavailable** means the check used saved data. This can happen without internet, when an update is already running or if the cache is unwritable. The next check retries.
-- **Offline** skips the updater. Use `amiaffected-mac scan --scope mac --offline`, launch the assistant server with `mcp --scope mac --offline`, or set `offline` to true on an individual check. A call cannot override server-level offline mode. An explicit `--catalog PATH` also disables updates. The demo, assistant setup and AI tool list never poll feeds.
+Each online check uses the same fixed HTTPS sources for a given scope. The scanner sends no inventory, file paths or project-specific query. Public data services can see ordinary network information, including an IP address. The assistant is a separate service. Package names, versions and findings returned in chat may go to that provider.
 
-## How the cache works
+## If the internet is down
 
-The app includes an offline database and an embedded Python helper. Updates use Apple's Python 3.9 or later and system curl. HTTPS verification, fixed addresses, download limits, expected identifiers, record validation, timestamp checks and SQLite checks protect the import. The service downloads data only. It does not download a replacement program or install a background job. It relies on the providers’ HTTPS endpoints and has no independent release-signing service.
+The one-time prompt needs a connection to download the checked release. That copy starts with its bundled warning list and keeps any refresh in a temporary folder for this run only. If the feeds are unavailable after download, it can still compare with the bundled data. A previously verified local ZIP or installation also works offline with `--offline`.
 
-Validated changes go to a private copy. Failed sources roll back separately. A successful refresh replaces `~/Library/Application Support/AmIAffectedMac/catalog.sqlite` atomically. An unusable local cache falls back to the shipped database. A large changed archive can take several seconds. The scanner gives its helper at most 29 seconds before continuing with saved data. Apple developer tools are needed for automatic refresh. The offline scanner runs without the helper.
+An offline request uses saved data, with no feed calls. Without a connection an ordinary check tries the feeds, reports failed or partial updates and uses the last usable data. A clean install can always unpack the bundled list. A chat connection may still be required to use Codex or Claude Code.
 
-## What a finding means
+Each changed source is validated on a private copy of the database. The app rejects malformed or older data, validates the database and replaces the saved file only after success. An invalid update cannot silently mark a failed source current. A damaged cache falls back to the verified built-in snapshot. The local file integrity check is not a publisher signature.
 
-Each supported affected match includes a conditional explanation. The scanner uses the known warning or a recognized impact in its summary. It uses fixed sentences, never web instructions or a guess based only on severity. When the notice is too vague it asks you to verify the impact. The JSON fields are `catalog.refresh`, `rows[].worst_case` and, for grouped Mac recommendations, `fix_plan[].worst_case`. A match cannot establish that someone broke in.
+A foreground pass attempts up to 48 changed entries per OSV ecosystem. The daily worker attempts up to 512 per ecosystem and allows more time. Project checks share a five-second network budget. Data processing and the chat take additional time. A long gap or a large feed change can take multiple passes. Pending changes and failed sources mean newer warnings could be missing. No network call can guarantee discovery of an unpublished flaw.
+
+The update mechanism changes advisory data only. New operating system behavior, new package formats, upstream feed changes or bugs may still require a future app release.
+
+[Full source credits](../notices/Sources.txt)

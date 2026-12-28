@@ -1,7 +1,7 @@
 {
-  "name": "amiaffected-mac-assistant",
-  "version": "1.1.0",
-  "description": "Explain Mac security warnings, when they matter and the next safe step. Start with a fictional example, then choose whether to inspect your Mac.",
+  "name": "amiaffected",
+  "version": "0.5.2",
+  "description": "Explain package warnings in a local project, offer an optional daily check and review a supervised change. Supports Mac, Windows and Linux.",
   "homepage": "https://github.com/justalmostgreat/amicooked",
   "repository": "https://github.com/justalmostgreat/amicooked",
   "author": {

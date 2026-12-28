@@ -175,10 +175,14 @@ pub fn text(report: &Report, view: &View) -> String {
     lines.push(report.catalog.refresh.message());
     if let Some(info) = &report.exposure_summary {
         let m = &stats["mac"];
-        lines.push(format!(
-            "{} Homebrew installs · {} formula names with advisory data",
-            m["formulas"], m["mapped_formulas"]
-        ));
+        if scope == "mac" {
+            lines.push(format!(
+                "{} Homebrew installs · {} formula names with advisory data",
+                m["formulas"], m["mapped_formulas"]
+            ));
+        } else {
+            lines.push("Limited to visible native files from supported npm and Python installations. Script execution, Windows updates, Linux system packages and network exposure are outside this check.".into());
+        }
         if report.query.is_none() {
             lines.push(format!(
                 "{} known-exploited CVEs in installs or settings · {} more in cache",
@@ -189,7 +193,11 @@ pub fn text(report: &Report, view: &View) -> String {
             "Matched processes · {} direct loads · {} indirect only",
             info["loaded_processes"], info["indirect_only_processes"]
         ));
-        if info["non_loopback_processes"] != 0 {
+        if scope != "mac" {
+            if info["visibility"] != "available" {
+                lines.push("Only part of the running software could be checked.".into());
+            }
+        } else if info["non_loopback_processes"] != 0 {
             lines.push(format!(
                 "{} listening beyond loopback. Reachability is unverified.",
                 info["non_loopback_processes"]
@@ -197,13 +205,13 @@ pub fn text(report: &Report, view: &View) -> String {
         } else if info["visibility"] == "available" {
             lines.push("No non-loopback TCP listener observed on matched processes.".into())
         }
-        if info["visibility"] != "available" {
+        if scope == "mac" && info["visibility"] != "available" {
             lines.push("Limited process visibility. Network exposure is uncertain.".into())
         }
-        if m["helper_labels"] != true {
+        if scope == "mac" && m["helper_labels"] != true {
             lines.push("Some helper labels are unavailable.".into())
         }
-        if report.catalog.homebrew == 0 {
+        if scope == "mac" && report.catalog.homebrew == 0 {
             lines.push("Homebrew advisory data is unavailable.".into())
         }
     }
@@ -232,7 +240,7 @@ pub fn text(report: &Report, view: &View) -> String {
             lines.push(format!("   {}", v("action")));
             if task["remaining"] != 0 {
                 lines.push(format!(
-                    "   The advisory fix has {} other known issues.",
+                    "   Hold this update. {} warnings still match or need review.",
                     task["remaining"]
                 ))
             }
@@ -311,12 +319,16 @@ pub fn text(report: &Report, view: &View) -> String {
                     let _ = write!(detail, " · {}", component.reason);
                 }
                 if let Some(v) = e.fix.as_deref() {
-                    let _ = write!(detail, " · Advisory fix {}", version(Some(v)));
+                    let _ = write!(
+                        detail,
+                        " · Boundary for this warning only {}",
+                        version(Some(v))
+                    );
                 }
                 if !e.other_advisories.is_empty() {
                     let _ = write!(
                         detail,
-                        " · {} other issues in that fix",
+                        " · Update withheld. {} warnings remain or need review",
                         e.other_advisories.len()
                     );
                 }
@@ -396,7 +408,7 @@ pub fn text(report: &Report, view: &View) -> String {
     }
     let warnings = stats["issues"].as_array().map_or(0, Vec::len);
     lines.push(format!(
-        "{} scan warnings · {} unresolved versions · No software changed.",
+        "{} coverage issues · {} unresolved versions · No software changed.",
         warnings, stats["unresolved"]
     ));
     if day(&report.date) > stamp

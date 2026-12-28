@@ -6,6 +6,7 @@ use std::{cell::OnceCell, collections::HashSet};
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Version {
     Npm(semver::Version),
+    Composer([u64; 4], u8, u64),
     Python(pep440_rs::Version),
     Brew(Vec<u64>, u64),
 }
@@ -20,6 +21,39 @@ impl Version {
                 let mut v = semver::Version::parse(raw.strip_prefix('v').unwrap_or(raw)).ok()?;
                 v.build = semver::BuildMetadata::EMPTY;
                 Some(Self::Npm(v))
+            }
+            "Packagist" => {
+                // Composer pads releases to four fields. A v prefix is cosmetic.
+                // Keep branches, aliases and arbitrary constraints unresolved.
+                static RELEASE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(
+                    || {
+                        regex::Regex::new(r"(?i-u)^v?([0-9]+(?:[.][0-9]+){0,3})(?:[-_.]?(dev|alpha|a|beta|b|rc|stable|patch|pl|p)[._-]?([0-9]+)?)?(?:[+][a-z0-9._-]+)?$").unwrap()
+                    },
+                );
+                let m = RELEASE.captures(raw)?;
+                let mut parts = [0; 4];
+                for (n, val) in m[1].split('.').enumerate() {
+                    parts[n] = val.parse().ok()?;
+                }
+                let phase = match m
+                    .get(2)
+                    .map_or("", |x| x.as_str())
+                    .to_ascii_lowercase()
+                    .as_str()
+                {
+                    "dev" => 0,
+                    "alpha" | "a" => 1,
+                    "beta" | "b" => 2,
+                    "rc" => 3,
+                    "" | "stable" => 4,
+                    "p" | "patch" | "pl" => 5,
+                    _ => return None,
+                };
+                Some(Self::Composer(
+                    parts,
+                    phase,
+                    m.get(3).map_or("0", |x| x.as_str()).parse().ok()?,
+                ))
             }
             "Homebrew" => {
                 if !raw
@@ -201,6 +235,23 @@ mod tests {
         assert!(v("PyPI", "1!1.0.post1") > v("PyPI", "1!1.0"));
         assert_eq!(v("PyPI", "1.0.0"), v("PyPI", "1"));
         assert!(v("Homebrew", "2.0_11") > v("Homebrew", "2_2"));
+        let php = |raw| v("Packagist", raw);
+        assert_eq!(php("v2.1"), php("2.1.0.0"));
+        assert!(php("1.0.0-rc.1") < php("1.0.0"));
+        assert!(php("2.4.1-p12") > php("2.4.1-p2"));
+        assert!(php("3.1.4.1") > php("3.1.4"));
+        assert!(php("1.0-beta2") < php("1.0-RC1"));
+        for raw in [
+            "dev-main",
+            "^3.3",
+            "*",
+            "1.x-dev",
+            "1 || 3",
+            "1.0 as 2",
+            "1.3.4.5.6",
+        ] {
+            assert!(Version::parse("Packagist", raw).is_none());
+        }
         assert!(Version::parse("npm", "latest").is_none());
         assert!(Version::parse("Homebrew", "bad").is_none());
         assert_eq!(normalize("PyPI", "F_oO-..bar"), "f-oo-bar");

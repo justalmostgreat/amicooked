@@ -1,0 +1,4 @@
+interface:
+  display_name: "Am I Affected?"
+  short_description: "One project, one clear recommendation and a reversible edit"
+  default_prompt: "Use $amiaffected to check only this open project. Show the worst case and your recommendation. Ask before any edits."

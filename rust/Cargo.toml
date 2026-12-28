@@ -1,9 +1,9 @@
 [package]
-name = "amiaffected-mac"
-version = "0.4.0"
+name = "amiaffected"
+version = "0.5.2"
 edition = "2024"
 publish = false
-description = "Local Mac package checks with automatic advisory refresh and offline fallback"
+description = "Local project checks with automatic advisory refresh and offline fallback"
 
 [dependencies]
 anyhow = "1.0"
@@ -14,7 +14,7 @@ flate2 = "1.1"
 libc = "0.2"
 pep440_rs = "0.7.3"
 regex = "1.12"
-rusqlite = "0.34"
+rusqlite = {version="0.34", features=["bundled"]}
 semver = "1.0"
 serde = { version="1", features=["derive","rc"] }
 serde_json = {version="1.0",features=["preserve_order"]}
@@ -22,7 +22,19 @@ tempfile = "3.25"
 toml = {version="0.9.12",default-features=false,features=["parse","serde","std","preserve_order"]}
 wait-timeout = "0.2"
 
+sha2 = "0.10"
+ureq = { version = "3.2", default-features=false, features=["rustls-no-provider","rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["std","ring","tls12"] }
+tar = { version = "0.4", default-features=false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_Security", "Win32_System_SystemInformation"] }
+
 [profile.release]
 codegen-units = 1
 strip = "symbols"
 lto = "thin"
+
+[profile.release.build-override]
+debug = 1
+strip = "none"

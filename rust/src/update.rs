@@ -2,14 +2,7 @@
 use crate::{catalog::Catalog, catalog_path, settings};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    os::unix::process::CommandExt,
-    path::Path,
-    process::{Command, Stdio},
-    time::Duration,
-};
-use wait_timeout::ChildExt;
+use std::{collections::BTreeMap, path::Path};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Refresh {
@@ -22,6 +15,8 @@ pub struct Refresh {
     pub pending: BTreeMap<String, u32>,
     #[serde(default)]
     pub refreshed: Vec<String>,
+    #[serde(default)]
+    pub sources: Vec<String>,
 }
 impl Refresh {
     pub fn state(s: &str) -> Self {
@@ -31,12 +26,16 @@ impl Refresh {
             failed: vec![],
             pending: BTreeMap::new(),
             refreshed: vec![],
+            sources: vec![],
         }
     }
     pub fn message(&self) -> String {
         match self.status.as_str() {
-            "updated" => "Checked all four public feeds and refreshed the local catalog.".into(),
-            "unchanged" => "Checked all four public feeds. No catalog changes.".into(),
+            "updated" => format!(
+                "Checked {}. Refreshed the local catalog.",
+                self.sources.join(", ")
+            ),
+            "unchanged" => format!("Checked {}. No catalog changes.", self.sources.join(", ")),
             "partial" => {
                 let mut parts = vec![];
                 if !self.failed.is_empty() {
@@ -54,61 +53,22 @@ impl Refresh {
                 "Offline by request. Using saved warnings. Newer issues may be missing.".into()
             }
             "pinned" => "Using the selected catalog offline. Newer warnings may be missing.".into(),
-            "no_runtime"=>"Apple developer tools unavailable. Using saved warnings. Newer issues may be missing.".into(),
             _ => "Update unavailable. Using saved warnings. Newer issues may be missing.".into(),
         }
     }
 }
 
-fn attempt(seed: &Path, home: &Path) -> Option<Refresh> {
-    // Do not invoke the Python installation stub on a Mac without Apple developer tools.
-    if !Command::new("/usr/bin/xcode-select")
-        .arg("--print-path")
-        .current_dir("/")
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .ok()?
-        .success()
-    {
-        return Some(Refresh::state("no_runtime"));
-    }
-    // The helper is part of this binary. Never load downloaded code or user site packages.
-    let mut child = Command::new("/usr/bin/python3")
-        .args(["-ISB", "-c", include_str!("refresh.py")])
-        .arg(seed.canonicalize().ok()?)
-        .arg(settings(home))
-        .current_dir("/")
-        .env_clear()
-        .env("PATH", "/usr/bin:/bin")
-        .env("HOME", home)
-        .env("LC_ALL", "en_US.UTF-8")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn()
-        .ok()?;
-    let result = child.wait_timeout(Duration::from_secs(29));
-    if !matches!(result, Ok(Some(_))) {
-        // SAFETY: the unreaped child is the leader of the isolated updater process group.
-        unsafe {
-            libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
-        }
-        let _ = child.wait();
-        return None;
-    }
-    let out = child.wait_with_output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    serde_json::from_slice(&out.stdout).ok()
+pub fn open(home: &Path, pinned: Option<&Path>, offline: bool, brew: bool) -> Result<Catalog> {
+    open_for(home, pinned, offline, brew, false)
 }
 
-pub fn open(home: &Path, pinned: Option<&Path>, offline: bool) -> Result<Catalog> {
+pub fn open_for(
+    home: &Path,
+    pinned: Option<&Path>,
+    offline: bool,
+    brew: bool,
+    daily: bool,
+) -> Result<Catalog> {
     if let Some(path) = pinned {
         let mut db = Catalog::open(path)?;
         db.meta.refresh = Refresh::state("pinned");
@@ -118,7 +78,8 @@ pub fn open(home: &Path, pinned: Option<&Path>, offline: bool) -> Result<Catalog
     let mut state = if offline {
         Refresh::state("offline")
     } else {
-        attempt(&seed, home).unwrap_or_else(|| Refresh::state("unavailable"))
+        crate::feed::refresh(&seed, home, brew, daily)
+            .unwrap_or_else(|_| Refresh::state("unavailable"))
     };
     let path = if state.refreshed.is_empty() {
         seed
@@ -134,6 +95,12 @@ pub fn open(home: &Path, pinned: Option<&Path>, offline: bool) -> Result<Catalog
     };
     if !state.refreshed.is_empty() && path != settings(home).join("catalog.sqlite") {
         state = Refresh::state("unavailable")
+    }
+    if !brew {
+        // A Mac-only archive can be older without making an npm/PHP project
+        // stale. Show the oldest saved check among the relevant providers.
+        if let Ok(t)=db.db.query_row("SELECT checked FROM feed_state WHERE name!='Homebrew' ORDER BY julianday(checked) LIMIT 1",[],|r|r.get::<_,String>(0))
+             && chrono::DateTime::parse_from_rfc3339(&t).is_ok(){db.meta.date=t;}
     }
     db.meta.refresh = state;
     Ok(db)

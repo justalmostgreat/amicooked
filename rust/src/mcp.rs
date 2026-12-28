@@ -68,7 +68,12 @@ impl Server<'_> {
             return Ok(report::agents(&self.runtime.inventory().stats(), false));
         }
         if name == "latest_cves" {
-            let db = self.runtime.database(args["offline"] == true)?;
+            let db = crate::update::open(
+                &self.runtime.home,
+                self.runtime.catalog.as_deref(),
+                self.runtime.offline || args["offline"] == true,
+                true,
+            )?;
             return Ok(report::news_text(&report::news(&db, limit)?));
         }
         let id = args["advisory"].as_str().map(extract).transpose()?;
@@ -81,8 +86,10 @@ impl Server<'_> {
             installed_only: args["installed_or_configured"] == true,
         };
         ensure!(
-            filters.exposure.is_none() || self.runtime.scope == "mac",
-            "Mac scope required"
+            filters.exposure.is_none()
+                || self.runtime.scope == "mac"
+                || self.runtime.scope == "device" && filters.exposure == Some("running"),
+            "Choose device scope for running evidence. Network evidence needs a Mac."
         );
         let db = self.runtime.database(args["offline"] == true)?;
         let inv = self.runtime.inventory();
@@ -124,7 +131,7 @@ impl Server<'_> {
                 json!({"jsonrpc":"2.0","id":id,"error":{"code":-32022,"message":"Unsupported protocol version","data":{"supported":[MODERN],"requested":version}}}),
             );
         }
-        let info = json!({"name":"amiaffected-mac","title":"Am I Affected?","version":env!("CARGO_PKG_VERSION")});
+        let info = json!({"name":"amiaffected","title":"Am I Affected?","version":env!("CARGO_PKG_VERSION")});
         let caps = json!({"tools":{"listChanged":false}});
         let mut result = match method {
             "initialize" => {
@@ -274,7 +281,7 @@ mod tests {
             assert_eq!(value["cacheScope"], "private");
             assert_eq!(
                 value["_meta"]["io.modelcontextprotocol/serverInfo"]["name"],
-                "amiaffected-mac"
+                "amiaffected"
             );
         }
         assert_eq!(reply("server/discover", json!({}))["cacheScope"], "private");

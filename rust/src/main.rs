@@ -1,14 +1,23 @@
 mod catalog;
 mod component;
+mod daily;
 mod demo;
+#[cfg(not(target_os = "macos"))]
+mod device;
 mod discovery;
+mod feed;
+mod fix;
 mod impact;
 mod inventory;
 mod mac;
 mod mcp;
+mod platform;
 mod processes;
 mod report;
+mod review;
 mod scan;
+mod schedule;
+mod setup;
 mod update;
 mod versions;
 
@@ -23,7 +32,6 @@ use serde::Deserialize;
 use serde_json::json;
 use std::{
     collections::BTreeSet,
-    env,
     io::{self, Write},
     path::{Path, PathBuf},
     process::ExitCode,
@@ -32,7 +40,7 @@ use std::{
 
 #[derive(Parser)]
 #[command(
-    name = "amiaffected-mac",
+    name = "amiaffected",
     version,
     about = "Am I Affected?  ·  Checks public warning feeds before matching software locally. Use --offline to skip downloads."
 )]
@@ -54,6 +62,33 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Preview installation. Add --approve only after the user agrees
+    Setup(setup::Setup),
+    /// Read the bundled assistant instructions with no files, scan or network
+    Guide,
+    /// Check the current project once using temporary data. Never install or edit.
+    Quick {
+        /// Return the visible card and optional, path-free details from the same scan
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show one project card and one proposed next step using one catalog refresh
+    Review {
+        #[arg(long)]
+        folder: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Manage explicitly approved, user-local checks
+    Daily {
+        #[command(subcommand)]
+        action: daily::Daily,
+    },
+    /// Preview, approve or undo one direct project pin with the assistant
+    Fix {
+        #[command(subcommand)]
+        action: fix::Fix,
+    },
     /// Match local metadata against the advisory snapshot
     Scan {
         #[command(flatten)]
@@ -113,12 +148,15 @@ enum Action {
         #[command(flatten)]
         location: Location,
     },
-    /// Simulated Mac and real advisory data. No personal scan
+    /// Fictional project or Mac with real advisory data. No personal scan
     Demo {
         #[arg(long, conflicts_with = "walkthrough")]
         after: bool,
         #[arg(long)]
         walkthrough: bool,
+        /// Show a fictional PHP project before and after a one-line change
+        #[arg(long,conflicts_with_all=["walkthrough","after"])]
+        project: bool,
     },
 }
 #[derive(Args)]
@@ -139,7 +177,7 @@ struct Output {
 }
 #[derive(Args)]
 struct Location {
-    #[arg(long,value_parser=["agents","standard","folders","mac"])]
+    #[arg(long,value_parser=["agents","standard","folders","mac","device"])]
     scope: Option<String>,
     #[arg(long)]
     folder: Vec<PathBuf>,
@@ -161,30 +199,25 @@ pub struct Runtime {
     offline: bool,
 }
 fn settings(home: &Path) -> PathBuf {
-    home.join("Library/Application Support/AmIAffectedMac")
+    platform::root(home)
 }
 fn catalog_path(home: &Path, explicit: Option<&Path>, sample: bool) -> Result<PathBuf> {
     if let Some(path) = explicit {
         return Ok(path.to_path_buf());
     }
-    let exe = env::current_exe()?.canonicalize()?;
-    let mut bundled = exe.with_file_name("amiaffected-mac.sqlite");
-    if !bundled.is_file()
-        && let Some(project) = exe.ancestors().nth(4)
-        && project.join("rust/Cargo.toml").is_file()
-        && exe.starts_with(project.join("rust/target"))
-    {
-        bundled = project.join("dist/amiaffected-mac.sqlite");
-    }
+    let bundled = platform::seed(home)?;
     let updated = settings(home).join("catalog.sqlite");
-    if (!sample || !bundled.is_file())
+    if !sample
         && updated.is_file()
-        && !updated.is_symlink()
+        && !platform::redirected(&updated).unwrap_or(true)
         && settings(home)
             .canonicalize()
             .is_ok_and(|s| s == settings(home))
         && let Ok(stamp) = Catalog::checked_stamp(&updated)
-        && Catalog::stamp(&bundled).map_or(true, |initial| stamp >= initial)
+        && let Ok(saved) = chrono::DateTime::parse_from_rfc3339(&stamp)
+        && saved <= Utc::now() + Duration::hours(24)
+        && let Ok(initial) = Catalog::stamp(&bundled)
+        && chrono::DateTime::parse_from_rfc3339(&initial).is_ok_and(|base| saved >= base)
     {
         return Ok(updated);
     }
@@ -204,7 +237,7 @@ impl Runtime {
             ensure!(
                 matches!(
                     prefs.scope.as_str(),
-                    "standard" | "agents" | "mac" | "folders"
+                    "standard" | "agents" | "mac" | "device" | "folders"
                 ) && prefs.depth <= 40
                     && prefs.folders.iter().all(|p| p.is_absolute()),
                 "Invalid scope settings"
@@ -212,7 +245,13 @@ impl Runtime {
             prefs
         } else {
             Saved {
-                scope: location.scope.unwrap_or_else(|| "standard".into()),
+                scope: location.scope.unwrap_or_else(|| {
+                    if location.folder.is_empty() {
+                        "standard".into()
+                    } else {
+                        "folders".into()
+                    }
+                }),
                 folders: location.folder,
                 depth: 8,
             }
@@ -225,6 +264,14 @@ impl Runtime {
                 path
             };
             let absolute = std::path::absolute(path)?;
+            platform::local(&absolute)?;
+            ensure!(
+                absolute.parent().is_some()
+                    && absolute.is_dir()
+                    && !platform::redirected(&absolute)?,
+                "Choose an available local folder without links"
+            );
+            let absolute = absolute.canonicalize()?;
             if !folders.contains(&absolute) {
                 folders.push(absolute)
             }
@@ -237,9 +284,17 @@ impl Runtime {
             saved.scope != "agents" || folders.is_empty(),
             "Agent scope cannot include folders"
         );
+        ensure!(
+            cfg!(target_os = "macos") || saved.scope != "mac",
+            "Mac scope is only available on macOS"
+        );
         Ok(Self {
             home,
-            scope: saved.scope,
+            scope: if cfg!(target_os = "macos") && saved.scope == "device" {
+                "mac".to_owned()
+            } else {
+                saved.scope
+            },
             folders,
             depth: location.depth.map_or(saved.depth, usize::from),
             catalog,
@@ -252,7 +307,12 @@ impl Runtime {
         inv
     }
     fn database(&self, offline: bool) -> Result<Catalog> {
-        update::open(&self.home, self.catalog.as_deref(), self.offline || offline)
+        update::open(
+            &self.home,
+            self.catalog.as_deref(),
+            self.offline || offline,
+            self.scope == "mac",
+        )
     }
 }
 
@@ -304,9 +364,14 @@ fn execute(
     prompt: bool,
     fail_on: Option<&str>,
 ) -> Result<u8> {
-    if (brief || filters.exposure.is_some()) && runtime.scope != "mac" {
-        bail!("Choose --scope mac for live evidence and brief reports.")
+    if (brief || filters.exposure.is_some()) && !matches!(runtime.scope.as_str(), "mac" | "device")
+    {
+        bail!("Choose device scope for live evidence and brief reports.")
     }
+    ensure!(
+        filters.exposure != Some("network") || runtime.scope == "mac",
+        "Network evidence is only supported in Mac device scope"
+    );
     let db = runtime.database(false)?;
     let inv = runtime.inventory();
     let result = scan(&inv, &db, id.as_deref(), &filters)?;
@@ -351,10 +416,42 @@ fn execute(
     Ok(0)
 }
 fn run(cli: Cli) -> Result<u8> {
-    let home = PathBuf::from(env::var_os("HOME").context("Set HOME to a local user directory")?)
-        .canonicalize()?;
+    let home = platform::home()?;
     let runtime = |location| Runtime::new(home.clone(), cli.catalog.clone(), location, cli.offline);
     match cli.command {
+        Action::Quick { json } => {
+            ensure!(
+                cli.catalog.is_none(),
+                "Quick check uses the verified release data"
+            );
+            review::quick(&home, cli.offline, json)?;
+        }
+        Action::Review { folder, json } => {
+            ensure!(
+                cli.catalog.is_none(),
+                "Project cards require verified saved data"
+            );
+            review::run(review::project(&home, folder, cli.offline)?, json, None)?;
+        }
+        Action::Fix { action } => {
+            ensure!(
+                cli.catalog.is_none(),
+                "Fixes use only the bundled or validated saved catalog"
+            );
+            fix::run(&home, action, cli.offline)?;
+        }
+        Action::Daily { action } => {
+            ensure!(
+                cli.catalog.is_none(),
+                "Daily checks use only the bundled or validated saved catalog"
+            );
+            daily::run(&home, action, cli.offline)?;
+        }
+        Action::Setup(args) => {
+            ensure!(cli.catalog.is_none(), "Setup must use the embedded catalog");
+            return setup::run(&home, args, cli.offline);
+        }
+        Action::Guide => io::stdout().lock().write_all(setup::SKILL)?,
         Action::Agents { location, json } => {
             let inv = runtime(location)?.inventory();
             if json {
@@ -366,13 +463,20 @@ fn run(cli: Cli) -> Result<u8> {
                 )
             }
         }
-        Action::Demo { after, walkthrough } => demo::run(
-            &Catalog::open(&catalog_path(&home, cli.catalog.as_deref(), true)?)?,
+        Action::Demo {
             after,
             walkthrough,
-        )?,
+            project,
+        } => {
+            let db = Catalog::open(&catalog_path(&home, cli.catalog.as_deref(), true)?)?;
+            if project {
+                demo::project(&db)?;
+            } else {
+                demo::run(&db, after, walkthrough)?;
+            }
+        }
         Action::Latest { limit, json } => {
-            let db = update::open(&home, cli.catalog.as_deref(), cli.offline)?;
+            let db = update::open(&home, cli.catalog.as_deref(), cli.offline, true)?;
             let news = report::news(&db, limit.into())?;
             if json {
                 write_json(&news)?
@@ -450,6 +554,7 @@ fn run(cli: Cli) -> Result<u8> {
 fn main() -> ExitCode {
     // Restore normal Unix pipeline behavior if the consumer exits early.
     // SAFETY: before starting threads, set SIGPIPE to the system default handler.
+    #[cfg(unix)]
     unsafe {
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
@@ -457,6 +562,7 @@ fn main() -> ExitCode {
     let sharing = matches!(
         &cli.command,
         Action::Demo { .. }
+            | Action::Review { .. }
             | Action::Scan {
                 output: Output { share: true, .. },
                 ..
@@ -469,6 +575,7 @@ fn main() -> ExitCode {
     let json = matches!(
         cli.command,
         Action::Agents { json: true, .. }
+            | Action::Review { json: true, .. }
             | Action::Latest { json: true, .. }
             | Action::Check {
                 output: Output { json: true, .. },

@@ -256,5 +256,5 @@ fn brotli(keg: &Path) -> Option<Component> {
     Some(Component::new(status, DECODER, Some(ver), reason))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

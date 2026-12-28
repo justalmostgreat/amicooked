@@ -8,9 +8,8 @@ use regex::Regex;
 use serde_json::{Value as Json, json};
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, OpenOptions},
+    fs::OpenOptions,
     io::{self, Read},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::LazyLock,
 };
@@ -18,6 +17,9 @@ use std::{
 pub type Str = &'static str;
 pub const NPM: Str = "npm";
 pub const PYPI: Str = "PyPI";
+pub const PHP: Str = "Packagist";
+static PHP_NAME: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i-u)^[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*$").unwrap());
 pub const BREW: Str = "Homebrew";
 pub const INSTALLED: Str = "installed";
 pub const CACHE: Str = "cache";
@@ -78,17 +80,28 @@ pub fn read_file(path: &Path, limit: u64) -> io::Result<String> {
 pub fn read_bytes(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     #[cfg(target_os = "macos")]
     let flags = libc::O_NOFOLLOW_ANY;
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     let flags = {
         if path.canonicalize()? != path {
             return Err(io::Error::from_raw_os_error(libc::ELOOP));
         }
         libc::O_NOFOLLOW
     };
-    let file = OpenOptions::new()
-        .read(true)
-        .custom_flags(flags | libc::O_NONBLOCK)
-        .open(path)?;
+    let mut options = OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(flags | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        if crate::platform::redirected(path)? {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.read(true).open(path)?;
     let info = file.metadata()?;
     if !info.is_file() || info.len() > limit {
         return Err(io::ErrorKind::InvalidData.into());
@@ -138,7 +151,12 @@ fn python_arg(arg: &str) -> Option<(&str, Option<&str>)> {
     ))
 }
 fn package_arg<'a>(cmd: &str, args: &[&'a str]) -> Option<(Str, &'a str, Option<&'a str>)> {
-    let (runner, args) = match (filename(Path::new(cmd)), args) {
+    let runner = filename(Path::new(cmd));
+    let runner = runner
+        .strip_suffix(".exe")
+        .or_else(|| runner.strip_suffix(".cmd"))
+        .unwrap_or(runner);
+    let (runner, args) = match (runner, args) {
         ("uv", ["tool", "run", rest @ ..]) => ("uvx", rest),
         ("npm", ["exec" | "x", rest @ ..]) => ("npx", rest),
         ("pipx", ["run", rest @ ..]) => ("pipx", rest),
@@ -207,6 +225,7 @@ impl Inventory {
             || !match eco {
                 NPM => NPM_ARG.is_match(name) && !name.trim_start_matches('@').contains('@'),
                 BREW => BREW_NAME.is_match(name),
+                PHP => PHP_NAME.is_match(name),
                 _ => PY_NAME.is_match(name),
             }
         {
@@ -300,6 +319,7 @@ impl Inventory {
         };
         let raw = match read_file(path, limit) {
             Err(err) if err.kind() == io::ErrorKind::NotFound => return,
+            #[cfg(target_os = "macos")]
             Err(err) if matches!(err.raw_os_error(), Some(libc::ELOOP | libc::EMLINK)) => {
                 // Homebrew sometimes links Python metadata from lib into a versioned keg.
                 if self.system
@@ -316,7 +336,7 @@ impl Inventory {
                     self.inspect(&dest, kind, agent);
                     return;
                 }
-                if fs::symlink_metadata(path).is_ok() {
+                if std::fs::symlink_metadata(path).is_ok() {
                     self.issue(path, "Skipped a symbolic link.")
                 }
                 return;
@@ -344,6 +364,56 @@ impl Inventory {
             return self.config(&data, path, agent);
         }
         match file {
+            "composer.lock" | "installed.json" => {
+                // Never evaluate installed.php or Composer plugins. v1 uses an array,
+                // v2 an object. Packages in the lock are project evidence only.
+                let data: Json = serde_json::from_str(text)?;
+                let mut groups = vec![];
+                if file == "installed.json" && data.is_array() {
+                    groups.push(&data);
+                } else {
+                    groups.push(&data["packages"]);
+                    if file == "composer.lock" && data.get("packages-dev").is_some() {
+                        groups.push(&data["packages-dev"]);
+                    }
+                }
+                let mut parsed = Vec::new();
+                for group in groups {
+                    for p in group
+                        .as_array()
+                        .ok_or_else(|| anyhow!("Invalid Composer packages"))?
+                    {
+                        let name = p["name"]
+                            .as_str()
+                            .ok_or_else(|| anyhow!("Missing Composer package name"))?;
+                        let raw = p["version"]
+                            .as_str()
+                            .or_else(|| p["version_normalized"].as_str());
+                        parsed.push(
+                            Self::site(PHP, name, raw, kind, path)
+                                .ok_or_else(|| anyhow!("Invalid Composer package name"))?,
+                        );
+                    }
+                }
+                self.sites.extend(parsed);
+            }
+            "composer.json" => {
+                let data: Json = serde_json::from_str(text)?;
+                ensure!(data.is_object(), "Invalid composer.json");
+                for group in ["require", "require-dev"] {
+                    if let Some(entries) = data.get(group) {
+                        for (name, spec) in entries
+                            .as_object()
+                            .ok_or_else(|| anyhow!("Invalid require"))?
+                        {
+                            // Exclude interpreter and extension constraints such as php and ext-json.
+                            if PHP_NAME.is_match(name) {
+                                self.add(PHP, name, spec.as_str(), PROJECT, path);
+                            }
+                        }
+                    }
+                }
+            }
             "METADATA" | "PKG-INFO" => {
                 let header = text.split_once("\n\n").map_or(text, |p| p.0);
                 let field = |key: &str| {
@@ -358,7 +428,7 @@ impl Inventory {
                 };
                 let name = field("Name").ok_or_else(|| anyhow!("No package name"))?;
                 if let Some(site) = Self::site(PYPI, name, field("Version"), kind, path) {
-                    if self.scope == "mac" && kind == INSTALLED {
+                    if matches!(self.scope.as_str(), "mac" | "device") && kind == INSTALLED {
                         self.mac.metadata(&site, header)
                     }
                     self.sites.insert(site);
@@ -511,6 +581,9 @@ impl Inventory {
             "unresolved":self.sites.iter().filter(|s|s.version.is_none()).count(),"sources":sources});
         if self.scope == "mac" {
             result["mac"] = self.mac.stats()
+        } else if self.scope == "device" {
+            result["device"] =
+                json!({"mappings":self.mac.snapshot.files_ok,"network_checked":false});
         }
         result
     }

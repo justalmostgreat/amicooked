@@ -207,6 +207,7 @@ fn fixture_catalog() -> crate::catalog::Catalog {
             date: "2026-01-01".into(),
             count: 2,
             homebrew: 2,
+            packagist: 0,
             kev: 0,
         },
     }

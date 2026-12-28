@@ -10,7 +10,7 @@ use std::{
     path::Path,
 };
 
-#[derive(Deserialize, Debug, Default)]
+#[derive(Deserialize, Serialize, Debug, Default)]
 pub struct Interval {
     #[serde(rename = "type", default)]
     pub kind: String,
@@ -18,7 +18,7 @@ pub struct Interval {
     pub events: Vec<BTreeMap<String, String>>,
 }
 
-#[derive(Deserialize, Default, Debug)]
+#[derive(Deserialize, Serialize, Default, Debug)]
 pub struct Record {
     pub id: String,
     pub eco: String,
@@ -137,7 +137,8 @@ impl Record {
     }
 }
 
-/// Prefer the reviewed alias and merge only records from the same provider ID.
+/// Merge both PHP providers' evidence before testing any candidate. Two
+/// different descriptions of a CVE still count as one warning per package.
 pub fn select(records: Vec<Record>) -> Vec<(Record, Matcher)> {
     let mut out: Vec<Record> = Vec::with_capacity(records.len());
     let mut seen = HashMap::new();
@@ -153,7 +154,23 @@ pub fn select(records: Vec<Record>) -> Vec<(Record, Matcher)> {
             continue;
         }
         let prev = &mut out[pos];
-        if prev.id == item.id {
+        if prev.eco == "Packagist" {
+            if prev.id.starts_with("PKSA-") && !item.id.starts_with("PKSA-") {
+                std::mem::swap(prev, &mut item);
+            }
+            // Never discard an alternate affected range just because the
+            // other feed has a more familiar identifier.
+            prev.ranges.append(&mut item.ranges);
+            prev.versions.append(&mut item.versions);
+            prev.aliases.append(&mut item.aliases);
+            prev.aliases.push(item.id);
+            prev.aliases.sort();
+            prev.aliases.dedup();
+            prev.aliases.retain(|id| id != &prev.id);
+            if prev.level == "unknown" {
+                prev.level = item.level;
+            }
+        } else if prev.id == item.id {
             prev.ranges.append(&mut item.ranges);
             prev.versions.append(&mut item.versions);
         } else if !prev.id.starts_with("GHSA-") && item.id.starts_with("GHSA-") {
@@ -175,6 +192,7 @@ pub struct Meta {
     pub count: usize,
     pub kev: usize,
     pub homebrew: usize,
+    pub packagist: usize,
 }
 pub struct Catalog {
     pub db: Connection,
@@ -183,8 +201,11 @@ pub struct Catalog {
 }
 impl Catalog {
     fn connect(path: &Path) -> Result<Connection> {
-        let db=Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_ONLY|OpenFlags::SQLITE_OPEN_NO_MUTEX)
-            .context("Cannot open local catalog. Keep amiaffected-mac.sqlite beside the executable or provide --catalog.")?;
+        let db = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .context("Cannot open the local warning catalog. Check the private storage folder.")?;
         db.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;")?;
         Ok(db)
     }
@@ -198,7 +219,7 @@ impl Catalog {
             check == "ok",
             "The cached catalog did not pass its integrity check"
         );
-        let stamp:String=db.query_row("SELECT stamp FROM meta WHERE count=(SELECT count(*) FROM records) AND (SELECT count(*) FROM feed_state)=4 AND EXISTS(SELECT 1 FROM known) AND EXISTS(SELECT 1 FROM aliases) AND EXISTS(SELECT 1 FROM news)",[],|r|r.get(0))?;
+        let stamp:String=db.query_row("SELECT stamp FROM meta WHERE count=(SELECT count(*) FROM records) AND (SELECT count(*) FROM feed_state WHERE name IN ('npm','PyPI','Packagist','Homebrew','CISA','Composer'))=6 AND EXISTS(SELECT 1 FROM known) AND EXISTS(SELECT 1 FROM aliases) AND EXISTS(SELECT 1 FROM news)",[],|r|r.get(0))?;
         chrono::DateTime::parse_from_rfc3339(&stamp)?;
         Ok(stamp)
     }
@@ -222,6 +243,11 @@ impl Catalog {
             count,
             kev: known.len(),
             homebrew,
+            packagist: db.query_row(
+                "SELECT count(*) FROM records WHERE eco='Packagist'",
+                [],
+                |row| row.get(0),
+            )?,
         };
         Ok(Self { db, known, meta })
     }
@@ -262,11 +288,10 @@ impl Catalog {
 mod tests {
     use super::*;
     #[test]
-    #[ignore = "requires the full offline snapshot in ../dist"]
+    #[ignore = "reads every bundled record"]
     fn complete_catalog() -> Result<()> {
-        let path = std::env::var_os("AMIAFFECTED_MAC_TEST_DB")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| "../dist/amiaffected-mac.sqlite".into());
+        let folder = tempfile::tempdir()?;
+        let path = crate::platform::seed(&folder.path().canonicalize()?)?;
         let db = Catalog::open(&path)?;
         let mut stmt = db.db.prepare("SELECT eco,name,data FROM records")?;
         let mut cursor = stmt.query([])?;

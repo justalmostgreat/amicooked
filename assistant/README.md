@@ -1,59 +1,38 @@
-# Am I Affected? for Codex and Claude Code
+# Using Am I Affected with an assistant
 
-## Try Court Timer right here
+For a first check, paste the [one-time prompt](../PROMPT.txt) into a local Codex or Claude Code chat. It runs the verified release from a temporary folder. Reply **Details** to expand the same result. This path does not install a skill or start a schedule.
 
-**This is a sample. Nothing on your Mac was checked or changed.** You can read the whole example without Python, an assistant or a scanner.
+For optional setup, use the [release guide](../START.md). Setup copies a native scanner with its own offline warning list and attempts to save one reusable skill. The assistant can continue in the current chat with the verified instructions even if shortcut registration is blocked. Setup does not edit shell startup files, modify assistant settings or connect a server automatically.
 
-A pretend Mac has a tool called Court Timer. One copy of Sample Library version 1.0 is loaded by the running timer. Another copy appears only in an old download cache. The example advisory applies to 1.0. In this fictional warning, opening a damaged scoreboard file could freeze the timer during a game. A simulated update replaces the running copy with 1.1 and the timer restarts. The simulated recheck finds 1.0 only in the cache.
-
-The timer was using the first copy, so that one came first. The cached copy matters if someone reuses it. Neither observation proves a break-in.
-
-## Ask about a public warning
-
-The skill asks the assistant to explain what could realistically go wrong and when. It can also use the assistant’s own web access for a specific public warning when you request it. This lookup shares the warning ID with the public source. The separate Mac scanner checks public feeds automatically before scanning. Looking up a single warning in chat does not change its database.
-
-Try this in a chat with web access, even without a scanner.
-
-> Read the current public notice for CVE-2026-111497 and verify it with Node.js. Explain in one sentence what has to happen and the worst realistic outcome. Cite the source. Don’t check my Mac.
-
-A good reply explains that the vulnerable decoder has to unpack harmful data. The program could crash, expose data in memory or run someone else’s code with its permissions. The notice alone says nothing about your Mac. [Node.js advisory](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)
-
-The installer leaves a different existing copy alone. You can read the skill without installing it.
-
-## Add the skill to an assistant
-
-If you have the ZIP, unzip it first. Open README.md as text to read the example. In Terminal, use the folder containing install-skill.py. In the repository, that folder is called `assistant`.
-
-The installer copies four text files per assistant into your personal skills folder. It needs Python 3.9 or later. It uses no network, refuses to replace a different skill, and never runs the scanner.
-
-| Where to add it | Run in the unzipped folder |
+| What | Location in the current profile |
 | --- | --- |
-| Codex | `python3 install-skill.py codex` |
-| Claude Code | `python3 install-skill.py claude` |
-| Both | `python3 install-skill.py both` |
+| Mac | `~/Library/Application Support/AmIAffected/bin/amiaffected` |
+| Windows | `%USERPROFILE%\AppData\Local\AmIAffected\bin\amiaffected.exe` |
+| Linux | `~/.local/share/amiaffected/bin/amiaffected` |
+| Codex skill | `~/.agents/skills/amiaffected/` |
+| Claude Code skill | `~/.claude/skills/amiaffected/` |
 
-To check the destinations without writing anything, add `--check` to one line. You can also copy the entire `skills/amiaffected-mac` folder by hand into [Codex’s personal skills folder](https://developers.openai.com/codex/skills/) at `~/.agents/skills/`, or [Claude Code’s](https://code.claude.com/docs/en/skills) at `~/.claude/skills/`. The Claude installer respects `CLAUDE_CONFIG_DIR` when specified. Use one installation method per client.
+The assistant can read the same [skill](skills/amiaffected/SKILL.md) with `guide` from the verified app even when the original download is gone. It works offline and performs no scan. A missing client command is fine for copying the skill. It takes an actual local assistant session to use it. A custom profile directory may prevent automatic discovery. Restart the chat if a newly added shortcut isn’t visible.
 
-## Try it in a chat
+## Ownership and removal
 
-A successful copy verifies the files only. If you don’t have that assistant, the example above still works. Otherwise open a new local chat. In Codex use `$amiaffected-mac`. In Claude Code use `/amiaffected-mac` after a personal installation. The optional plugin layout is for local validation and plugin loading. If you load it as a plugin instead of copying the skill, Claude namespaces it as `/amiaffected-mac-assistant:amiaffected-mac`.
+Preview with `setup --assistant codex`, `setup --assistant claude` or `setup --assistant both`. Only after approval, append `--approve`. An exact reinstall is safe. By default any different scanner or skill stays in place. An explicitly approved `--upgrade` can replace the known 0.5.0 or 0.5.1 scanner for the matching platform and that assistant’s unmodified files. An existing daily configuration blocks scanner replacement. Custom instructions stay untouched.
 
-> Show me the example. Do not check my Mac.
+With informed permission for both setup and the check, `setup --assistant codex --approve --review <project>` returns a single card. Use `claude` for Claude Code. For a previously installed scanner use `review --folder <project> --json`. Either way, the preview shares the exact warning data used for the check. `--offline` uses the saved list. A preview never authorizes an edit.
+Exit 2 can indicate a blocked skill, so first check whether the response confirms scanner installation. Do not force a change.
 
-You should see a fictional timer using an outdated library, a simulated update and a remaining cached copy. No actual device change or scan should be reported.
+To remove, ask before stopping any active daily check. Use the original verified release executable with `setup --assistant <client> --remove --approve`. Removing one skill keeps the scanner for another. Windows cannot delete a running executable, so use the separate release copy. Setup leaves the warning cache, local check history and undo records available for review. Ask for separate permission before deleting any retained data.
 
-## Connect your scanner only if you want personal answers
+## Optional MCP connection
 
-Follow [the connection guide](skills/amiaffected-mac/references/connect.md) for the local `amiaffected-mac` scanner that comes with this release. The reviewed 0.4.0 scanner needs an Apple Silicon Mac and a local build. This package includes no native binaries, databases, background service, hooks, credentials or hidden installers. The skill alone does not grant access to a computer.
+Daily checks and chat fixes do not require MCP. For an existing local client, launch the absolute path of the verified installed executable with the arguments `mcp --scope folders --folder <approved absolute path>`. Pass each argument separately. Add `--offline` for no feed requests. MCP has five tools.
 
-After connection, a useful first request is “Show the three most recent entries in the saved catalog. Stay offline. Don't inspect my packages.” For a check of your own software, ask explicitly and choose your scope. A local check can put package names and versions in the conversation. For results that stay out of chat, use the Terminal instructions in the guide.
+| Tool | Purpose |
+| --- | --- |
+| `scan_packages` | Return a limited report in the launch scope |
+| `check_cve` | Check one CVE or GitHub advisory |
+| `latest_cves` | Show recent public warnings |
+| `list_agent_tools` | Summarize supported settings inside the chosen scope |
+| `fix_prompt` | Describe a fix plan for one advisory |
 
-The scanner ships with data from December 27, 2026. It checks the four public feeds before each vulnerability check and falls back to saved data if a feed is unavailable. Ask for an offline check to skip those requests. Check the actual date in the result, especially for new warnings. A match does not prove a break-in. A result with no matches cannot certify your whole Mac.
-
-## Switch assistants or undo
-
-To switch, add the skill to the other assistant first. Choosing one leaves the other copy in place. Repeating the same install leaves a matching copy alone.
-
-To undo, move only the `amiaffected-mac` folder you added to a safe spot outside the skills folder. Open a fresh chat. Use `~/.agents/skills/` for Codex and `~/.claude/skills/` for Claude Code, or `$CLAUDE_CONFIG_DIR/skills/` if you chose a custom Claude folder. To restore the skill, move the folder back if its spot is still empty.
-
-Each copy includes its own example and connection guide. You can put the unzipped folder away. Removing a skill leaves any separate scanner connection in place.
+No MCP call can expand the launch scope, register a job or apply an edit. Online requests can change the app’s warning cache. Client input cannot override an offline server. The assistant must still get consent to share project details.
