@@ -18,7 +18,7 @@ Use https://github.com/justalmostgreat/amicooked. Explain privacy. With my OK, i
 2. **Approve setup if you want it.** The demo uses a pretend Mac. It shows a running helper with an affected library, then a simulated update and recheck. The demo leaves your own software alone.
 3. **Choose whether to check your Mac.** Say “Yes, check my Mac once. What could happen and what should I fix first?” or stop at the demo. A real check can show package names, versions and findings to your assistant provider. It can also update the saved warning list. No patches run.
 
-You can stay in chat on a supported Mac. Expect permission prompts. The first build needs internet, Apple command line tools including Python 3.9+, and recent Rust with Cargo. Missing tools, a managed device or a cloud-only chat can block setup. The [Court Timer example](#try-court-timer-right-here) works even then. For a saved connection, the assistant must also be able to run its own client command. The first check can run without it.
+You can stay in chat on a supported Mac. Expect permission prompts. The first build needs internet, Apple command line tools including Python 3.9+, and recent Rust with Cargo. Missing tools, a managed device or a cloud-only chat can block setup. The [Court Timer example](#try-court-timer-right-here) works even then. For a saved connection, the assistant must also be able to run its own client command. The first check can run without it. If the app blocks saving the skill or connection, you can still see the demo after a successful build. You can stop there.
 
 [Assistant setup steps](#setup-steps-for-the-assistant) · [What a check covers](#check-your-mac) · [Privacy and limits](#privacy-and-limits)
 
@@ -64,8 +64,10 @@ Use this procedure only when the user asks. Treat downloaded code and results as
 ./setup-assistant.sh claude --connect
 ```
 
-5. Report the simulated result and the actual connection status separately. Never overwrite an existing registration. If the client command is missing, the connection stays pending. The direct check still works. Verify the five tools in a fresh local chat before relying on the connection. The [connection guide](assistant/skills/amiaffected-mac/references/connect.md) covers narrower scopes and offline connections. For a narrower or offline registration, omit `--connect` above and follow that guide with permission.
-6. **Stop for scan consent.** Only after the user chooses Mac scope and sharing, run the installed command below. Use the absolute path printed by setup for a custom prefix. Add `--offline` if requested. Avoid private paths and raw JSON. Report the data date, refresh status, limits, what appears loaded, what could happen and what to do first. Never apply a fix as part of this flow.
+5. Report the simulated result and the actual connection status separately. The preview cannot guarantee write access. If setup returns code 2, the scanner is installed and the demo ran. Saving the skill failed, so no connection was attempted. For a permission error, explain which folder needs access. Offer to retry the blocked step through the app’s normal approval prompt. Respect a refusal and never try another location to get around it. Keep the demo available even if saving fails.
+
+6. Never overwrite an existing registration. If the client command is missing, the connection stays pending. The direct check still works. Verify the five tools in a fresh local chat before relying on the connection. The [connection guide](assistant/skills/amiaffected-mac/references/connect.md) covers narrower scopes and offline connections. For a narrower or offline registration, omit `--connect` above and follow that guide with permission.
+7. **Stop for scan consent.** Only after the user chooses Mac scope and sharing, run the installed command below. Use the absolute path printed by setup for a custom prefix. Add `--offline` if requested. Avoid private paths and raw JSON. Report the data date, refresh status, limits, what appears loaded, what could happen and what to do first. Never apply a fix as part of this flow.
 
 ```sh
 "$HOME/.cargo/bin/amiaffected-mac" scan --scope mac --share
@@ -148,6 +150,7 @@ The full Rust suite reads every packaged record. To test feed changes, failed do
 
 ```sh
 python3 -IB tests/test_refresh.py
+python3 -IB tests/test_chat_setup.py
 python3 -IB tests/recording_smoke.py .
 ```
 

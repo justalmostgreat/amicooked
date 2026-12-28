@@ -27,13 +27,21 @@ if ! command -v "$client" >/dev/null; then
     echo 'The client command is unavailable. A saved connection will stay pending. The demo and a separately approved check can still run here.'
 fi
 if [ "$mode" = --check ]; then
-    echo 'Setup checks passed. No scanner or skill installed by this check.'
+    echo 'Build tools found. No installation attempted. Saving a skill or connection may still require permission.'
     exit 0
 fi
 ./install.sh </dev/null
 bin="${AMIAFFECTED_MAC_PREFIX:-${CARGO_HOME:-"$HOME/.cargo"}}/bin/amiaffected-mac"
 "$bin" --version
-/usr/bin/python3 -ISB assistant/install-skill.py "$client"
+# A sandbox may allow the build but protect assistant settings, even after a
+# successful preview. A blocked save must never hide the demo or trigger a scan.
+echo 'The scanner is installed. The following result is simulated. No personal scan ran.'
+"$bin" demo --walkthrough </dev/null
+if ! /usr/bin/python3 -ISB assistant/install-skill.py "$client"; then
+    echo 'Setup partly complete. The scanner works. The skill could not be saved and verified. No new connection was attempted.' >&2
+    echo 'If permission was denied, ask in chat before retrying the save. Otherwise keep existing files and review the error.' >&2
+    exit 2
+fi
 if [ "$mode" = --connect ] && command -v "$client" >/dev/null; then
     # Never replace an existing registration. Avoid displaying other server settings.
     registered=no
@@ -57,5 +65,3 @@ if [ "$mode" = --connect ] && command -v "$client" >/dev/null; then
         echo 'No new connection confirmed. An entry may already exist. Check it in the client before relying on it. Do not overwrite settings.'
     fi
 fi
-echo 'Setup is separate from the following simulated result. No personal scan ran.'
-"$bin" demo --walkthrough </dev/null
