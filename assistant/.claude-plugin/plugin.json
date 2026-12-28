@@ -1,6 +1,6 @@
 {
   "name": "amiaffected",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "Explain package warnings in a local project, offer an optional daily check and review a supervised change. Supports Mac, Windows and Linux.",
   "homepage": "https://github.com/justalmostgreat/amicooked",
   "repository": "https://github.com/justalmostgreat/amicooked",

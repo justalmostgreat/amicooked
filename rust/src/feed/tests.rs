@@ -195,6 +195,83 @@ fn pending_and_withdrawal() -> Result<()> {
     Ok(())
 }
 #[test]
+fn removed_listing_keeps_an_individually_verified_warning_and_rechecks_it() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let original = seed(&root)?;
+    let path = root.join("catalog.sqlite");
+    let eco = "Packagist";
+    let mut fetch = Fake::default();
+    let mut listing = String::new();
+    for i in 0..50 {
+        let id = format!("TEST-{i:03}");
+        listing.push_str(&format!("{NOW},{id}\n"));
+        fetch.data.insert(
+            format!("{OSV}{eco}/{id}.json"),
+            serde_json::to_vec(&row(eco, &id, "example/timer"))?,
+        );
+    }
+    fetch
+        .data
+        .insert(endpoint(eco).0, listing.as_bytes().to_vec());
+    let a = populate(&original, &root, &fetch, &PROVIDERS, 50)?;
+    assert_eq!(a.status, "updated");
+    assert!(a.unchanged.contains(&"CISA".to_string()));
+    let target = "TEST-000";
+    let check = format!("https://api.osv.dev/v1/vulns/{target}");
+    let remaining = listing.split_once('\n').unwrap().1.as_bytes().to_vec();
+    fetch.data.insert(endpoint(eco).0, remaining);
+    // An omission or a broken API must not delete a warning or mark it current.
+    for response in [
+        json!({"id":target,"modified":NOW,"affected":[]}),
+        json!({"id":target,"modified":NOW,"affected":[{}]}),
+        json!({"id":"TEST-999","modified":NOW,"withdrawn":NOW}),
+        json!({"id":target,"modified":BEFORE,"withdrawn":BEFORE}),
+    ] {
+        fetch
+            .data
+            .insert(check.clone(), serde_json::to_vec(&response)?);
+        let b = populate(&path, &root, &fetch, &PROVIDERS, BATCH)?;
+        assert_eq!(b.failed, [eco]);
+        assert_eq!(b.status, "partial");
+        assert!(b.verified_by_id.is_empty());
+        assert_eq!(Catalog::open(&path)?.by_id(target)?.len(), 1);
+    }
+    fetch.data.insert(
+        check.clone(),
+        serde_json::to_vec(&row(eco, target, "example/timer"))?,
+    );
+    for _ in 0..2 {
+        let r = populate(&path, &root, &fetch, &PROVIDERS, BATCH)?;
+        assert_eq!(r.status, "updated");
+        assert_eq!(r.verified_by_id[eco], 1);
+        assert_eq!(Catalog::open(&path)?.by_id(target)?.len(), 1);
+        let conn = Connection::open(&path)?;
+        assert!(state(&conn)?[eco].0.is_empty());
+    }
+    // Withdrawal from OSV itself is sufficient. Future checks can use ETags again.
+    fetch.data.insert(
+        check.clone(),
+        serde_json::to_vec(&json!({"id":target,"modified":NOW,"withdrawn":NOW}))?,
+    );
+    let gone = populate(&path, &root, &fetch, &PROVIDERS, BATCH)?;
+    assert_eq!(gone.status, "updated");
+    assert!(gone.verified_by_id.is_empty());
+    assert!(Catalog::open(&path)?.by_id(target)?.is_empty());
+    assert!(!state(&Connection::open(&path)?)?[eco].0.is_empty());
+    assert_eq!(
+        fetch
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| **s == check)
+            .count(),
+        7
+    );
+    Ok(())
+}
+#[test]
 fn valid_brew_archive_and_cisa() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().canonicalize()?;

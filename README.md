@@ -1,22 +1,18 @@
 # Am I Affected?
 
-**Does my project use a version with a known security warning? What should I do first?**
+**Which packages in my project have security warnings, and what should I do first?**
 
-Paste one line into **Codex or Claude Code** with your project open locally. You get a recommendation, a realistic worst case and what the check can actually prove. You can leave Terminal closed.
+Open your project in **Codex or Claude Code** and paste the line below. One card shows the risk, the evidence and what to do next. Leave Terminal closed.
 
-**0.5.2 preview** · Mac, Windows and Linux · npm, Python and PHP Composer
-
-## Check this project once
-
-The prompt asks your assistant to run a temporary scanner. It checks public warning lists and compares versions locally. It won’t install the scanner, change your project or turn on daily checks. The app may ask for access. Your chat provider can see package names, versions and findings. The scanner sends no package list to the warning services.
-
-**Before running it** · Use this preview only if you trust the source. Mac builds have a local signature without Apple notarization. Windows builds lack a publisher signature. Checksums detect changed files but cannot prove who published them. Leave system protections on if blocked.
+**Unsigned preview 0.5.3** · Run only if you trust the source. One temporary check, no install or edits. The chat provider can see the results. Your app may ask for permission.
 
 ```text
-Am I Affected? Run one unsigned check of this project. Verify SHA256 and run via python3 -IS in one command. No install or edits. Card only. https://raw.githubusercontent.com/justalmostgreat/amicooked/v0.5.2/go.py 170a9b69281588fb539e699f6807f6d945643c1a27f39dbdb6aa3491a2ea3ade
+Use the one command in https://raw.githubusercontent.com/justalmostgreat/amicooked/v0.5.3/QUICK.md to run Am I Affected once on this project. Unsigned preview. No install or edits. Show just the card. Details from the same result on request.
 ```
 
-[Copy the same line as plain text](PROMPT.txt) · [Read the launcher](go.py) · [Get a verified local copy](START.md)
+[Copy the same line as plain text](PROMPT.txt) · [Review the command and source](QUICK.md) · [Get a verified local copy](START.md)
+
+Mac, Windows or Linux · npm, Python and PHP Composer · Internet and a trusted Python 3.9+ for the first prompt
 
 ## What you’ll see
 
@@ -48,7 +44,11 @@ In chat, reply **Details** to see the evidence from that same check without runn
 {"name":"demo/shop","require":{"guzzlehttp/guzzle":"7.4.4","php":"^8.0"}}
 ```
 
-The first prompt needs a trusted Python 3.9+ and internet. Your assistant verifies the launcher’s SHA-256 before running it in isolated mode. It downloads one release ZIP, checks both the ZIP and the scanner, and runs the native scanner from a private temporary folder. The temporary copy is cleaned up on normal exit. With a verified local copy, the native scanner can also work offline without Python.
+The first prompt needs a trusted Python 3.9+ and internet. The [command](QUICK.md) checks the [launcher](go.py) against a SHA-256 checksum before running it in isolated mode. It downloads one release ZIP, checks both the ZIP and the scanner, and runs the native scanner from a private temporary folder. The temporary copy is cleaned up on normal exit. With a verified local copy, the native scanner can also work offline without Python.
+
+The scanner checks public lists without sending the services a package list. Your chat provider can see names, versions and warnings. Mac builds have a local signature without Apple notarization. Windows builds lack a publisher signature. Checksums detect changed files but cannot prove who published them. Leave system protections on if blocked.
+
+If a warning disappears from a public index, this version checks the individual record. Active warnings stay in the comparison. An unverified change leaves the old entry intact and marks the result incomplete.
 
 </details>
 

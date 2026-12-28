@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -37,7 +38,7 @@ data=bytes(range(203))
 for partial in [True,False]:
     with patch.object(go,'request',side_effect=lambda url,a,b: Reply(data,a,b,partial=partial)) as calls:
         assert go.download(go.URL+'sample',len(data))==data
-        assert calls.call_count==(9 if partial else 1)
+        assert calls.call_count==(1+go.PARTS if partial else 1)
 with patch.object(go,'request',side_effect=lambda url,a,b: Reply(data,a,b,broken=True)):
     refused(lambda:go.download(go.URL+'sample',len(data)))
 with patch.object(go,'request',side_effect=URLError("unavailable")):
@@ -46,10 +47,35 @@ for fake in ['http://github.com/a','https://example.com/b','https://other@github
     refused(lambda:go.trusted(fake))
 print('PASS exact ranges, normal full response, incomplete data, offline and unexpected redirects')
 assert len(go.BUILD)==6
+guide=(release/'QUICK.md').read_text()
+command=guide.split('```sh\n',1)[1].split('\n')[0]
+assert command.startswith('python3 -IS -c "') and command.endswith('"')
+assert guide.split('```python\n',1)[1].split('```')[0].encode()==(release/'go.py').read_bytes()
+assert hashlib.sha256((release/'go.py').read_bytes()).hexdigest() in command
+assert (release/'PROMPT.txt').read_text().strip() in (source/'README.md').read_text()
+assert (release/'QUICK.md').read_bytes()==(source/'QUICK.md').read_bytes()
+assert (release/'PROMPT.txt').read_bytes()==(source/'PROMPT.txt').read_bytes()
+assert 'v0.5.3/QUICK.md' in (source/'PROMPT.txt').read_text()
+argv=shlex.split(command)
+assert argv[:3]==['python3','-IS','-c'] and len(argv)==4
+launcher=(release/'go.py').read_bytes()
+for response in (b'',launcher[:-1],launcher+b'#changed',launcher):
+    # The bootstrap must stop on incomplete or changed input. Mock both I/O
+    # boundaries, then exercise the exact command printed in the guide.
+    with patch('urllib.request.urlopen',return_value=io.BytesIO(response)) as get, \
+         patch('subprocess.run',return_value=subprocess.CompletedProcess([],0)) as child:
+        try: exec(compile(argv[3],'QUICK.md','exec'),{})
+        except SystemExit as result:
+            assert result.code==(0 if response==launcher else 'Launcher checksum mismatch')
+        else: raise AssertionError('Expected explicit status')
+        get.assert_called_once_with('https://raw.githubusercontent.com/justalmostgreat/amicooked/v0.5.3/go.py',timeout=15)
+        if response==launcher: child.assert_called_once_with([sys.executable,'-IS','-'],input=launcher)
+        else: child.assert_not_called()
+print('PASS single prompt, matching guide, displayed launcher and checksum')
 with tempfile.TemporaryDirectory() as d:
     root=Path(d).resolve()
     for key,(size,digest,exe_sha) in go.BUILD.items():
-        blob=(release/('amiaffected-0.5.2-'+key+'.zip')).read_bytes()
+        blob=(release/('amiaffected-0.5.3-'+key+'.zip')).read_bytes()
         assert len(blob)==size and hashlib.sha256(blob).hexdigest()==digest
         folder=root/key
         folder.mkdir(mode=0o700)
@@ -75,7 +101,7 @@ with tempfile.TemporaryDirectory() as d:
     manifest=folder/'composer.json'
     sample=b'{"name":"example/shop","require":{"guzzlehttp/guzzle":"7.4.4"}}'
     manifest.write_bytes(sample)
-    archive=(release/('amiaffected-0.5.2-'+go.host()+'.zip')).read_bytes()
+    archive=(release/('amiaffected-0.5.3-'+go.host()+'.zip')).read_bytes()
     run=subprocess.run
     def offline(cmd,**kwargs):
         if cmd[0]=='/usr/sbin/sysctl': return run(cmd,**kwargs)

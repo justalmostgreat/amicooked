@@ -26,7 +26,7 @@ pub struct Setup {
     /// As part of this approved setup, check exactly one named project
     #[arg(long, requires = "approve", conflicts_with = "remove")]
     pub review: Option<PathBuf>,
-    /// Allow replacement only of known, unchanged v0.5.0 or v0.5.1 files
+    /// Allow replacement only of known, unchanged v0.5.0, v0.5.1 or v0.5.2 files
     #[arg(long, requires = "approve", conflicts_with = "remove")]
     pub upgrade: bool,
 }

@@ -46,7 +46,7 @@ Package the finished, signed executables as `BIN/<platform>/amiaffected`, adding
 python3 -B scripts/package.py BIN OUT
 ```
 
-This writes six ZIP files, SHA256SUMS, START.md and go.py in OUT. The script verifies the archive entries, modes and decompressed bytes. Repeat with the same already-signed inputs and tool versions to compare archive hashes. This check does not promise bit-for-bit identical compiler output across systems. Copy the final guide, checksums and launcher into the tagged source. Update the launcher SHA-256 in PROMPT.txt and README.md. If signing changes the files, update the signature description in `scripts/start.template.md` and regenerate everything.
+This writes six ZIP files, SHA256SUMS, START.md, QUICK.md, PROMPT.txt and go.py in OUT. The script verifies the archive entries, modes and decompressed bytes. Repeat with the same already-signed inputs and tool versions to compare archive hashes. This check does not promise identical compiler output across systems. Copy all five text files into the tagged source. Use PROMPT.txt verbatim in README.md. If signing changes the files, update the signature description in the templates and regenerate everything.
 
 ## One-time check
 

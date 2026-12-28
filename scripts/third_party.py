@@ -41,7 +41,7 @@ def reference(body):
 
 with file.open("w",encoding="utf-8",newline="\n") as out:
     def show(*x):print(*x,file=out)
-    show("Am I Affected? 0.5.2\nThird-party acknowledgments\n")
+    show("Am I Affected? 0.5.3\nThird-party acknowledgments\n")
     show("The following list includes the locked Rust packages, including build-only")
     show("and platform-specific packages. Texts shared by multiple packages appear")
     show("once under their identifiers. See Sources.txt for public data credits.\n")

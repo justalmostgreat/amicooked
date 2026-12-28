@@ -470,13 +470,20 @@ fn index(raw: &[u8]) -> Result<Manifest> {
     ensure!(!m.is_empty(), "Missing data");
     Ok(m)
 }
+struct Replacement {
+    rows: Vec<Record>,
+    // An entry can disappear from a bulk export before the individual record
+    // stops applying. Track it until OSV confirms withdrawal or reassignment.
+    outside_index: Option<String>,
+}
+
 fn replacement(
     fetch: &impl Fetch,
     eco: &str,
     key: &str,
     expected: &str,
     present: bool,
-) -> Result<Vec<Record>> {
+) -> Result<Replacement> {
     ensure!(ID.is_match(key), "Invalid identifier");
     let url = if present {
         format!("{OSV}{eco}/{key}.json")
@@ -488,20 +495,40 @@ fn replacement(
         .1
         .context("Missing record")?;
     let item: Json = serde_json::from_slice(&raw)?;
+    let modified = string(&item["modified"])?;
     ensure!(
-        item["id"] == key && stamp(string(&item["modified"])?)? >= stamp(expected)?,
+        item["id"] == key && stamp(modified)? >= stamp(expected)?,
         "Stale or mismatched advisory"
     );
     if let Some(s) = item.get("withdrawn") {
         stamp(string(s)?)?;
-        return Ok(vec![]);
+        return Ok(Replacement {
+            rows: vec![],
+            outside_index: None,
+        });
     }
-    let parts = array(&item["affected"])?
+    let affected = array(&item["affected"])?;
+    ensure!(!affected.is_empty(), "Empty affected list");
+    for part in affected {
+        ensure!(
+            !string(&part["package"]["ecosystem"])?.trim().is_empty(),
+            "Invalid ecosystem"
+        );
+    }
+    let parts = affected
         .iter()
         .filter(|p| p["package"]["ecosystem"] == eco)
         .collect::<Vec<_>>();
-    ensure!(present != parts.is_empty(), "Unverified record removal");
-    parts.into_iter().map(|p| record(&item, p, eco)).collect()
+    ensure!(!present || !parts.is_empty(), "Wrong record ecosystem");
+    let outside_index = (!present && !parts.is_empty()).then(|| modified.to_owned());
+    let rows = parts
+        .into_iter()
+        .map(|p| record(&item, p, eco))
+        .collect::<Result<_>>()?;
+    Ok(Replacement {
+        rows,
+        outside_index,
+    })
 }
 fn osv(
     db: &Connection,
@@ -509,7 +536,7 @@ fn osv(
     raw: &[u8],
     fetch: &impl Fetch,
     batch: usize,
-) -> Result<(String, u32)> {
+) -> Result<(String, u32, u32)> {
     let old: Vec<u8> = db.query_row("SELECT body FROM manifests WHERE eco=?", [eco], |r| {
         r.get(0)
     })?;
@@ -558,6 +585,7 @@ fn osv(
     let mut removed = vec![];
     let mut items = vec![];
     let mut applied = 0;
+    let mut verified_by_id = 0;
     for part in changes.chunks(6) {
         let results = thread::scope(|scope| {
             let jobs = part
@@ -572,9 +600,15 @@ fn osv(
                 .map(|job| job.join().ok().and_then(Result::ok))
                 .collect::<Vec<_>>()
         });
-        for ((_, key), rows) in part.iter().zip(results) {
+        for ((_, key), result) in part.iter().zip(results) {
             // Skip a bad entry; do not drop its old warnings or mark it current.
-            let Some(rows) = rows else { continue };
+            let Some(Replacement {
+                rows,
+                outside_index,
+            }) = result
+            else {
+                continue;
+            };
             let mut q=db.prepare("SELECT rowid,name,data FROM records WHERE eco=? AND rowid IN (SELECT ref FROM aliases WHERE alias=?)")?;
             let mut entries = q.query(params![eco, key])?;
             while let Some(entry) = entries.next()? {
@@ -590,6 +624,11 @@ fn osv(
             }
             if let Some(t) = current.get(key) {
                 previous.insert(key.clone(), t.clone());
+            } else if let Some(t) = outside_index {
+                // Never discard a warning just because a listing omitted it.
+                // Keep checking the individual record during future refreshes.
+                previous.insert(key.clone(), t);
+                verified_by_id += 1;
             } else {
                 previous.remove(key);
             }
@@ -609,6 +648,7 @@ fn osv(
     Ok((
         newest.context("Empty source")?.to_rfc3339(),
         (count - applied).try_into()?,
+        verified_by_id,
     ))
 }
 fn cisa(db: &Connection, raw: &[u8]) -> Result<String> {
@@ -801,6 +841,7 @@ fn populate(
             {
                 Ok((tag, None)) if !tag.is_empty() && tag == old => {
                     unchanged.push(key);
+                    result.unchanged.push(key.to_owned());
                     continue;
                 }
                 Ok((tag, Some(body))) if tag.is_empty() || ETAG.is_match(&tag) => (tag, body),
@@ -817,11 +858,11 @@ fn populate(
                 db = Some(writable);
             }
             let sp = db.as_mut().unwrap().savepoint()?;
-            let apply = || -> Result<u32> {
-                let (last, pending) = match key {
-                    "Homebrew" => (brew(&sp, &body)?, 0),
-                    "Composer" => (composer::update(&sp, &body)?, 0),
-                    "CISA" => (cisa(&sp, &body)?, 0),
+            let apply = || -> Result<(u32, u32)> {
+                let (last, pending, direct) = match key {
+                    "Homebrew" => (brew(&sp, &body)?, 0, 0),
+                    "Composer" => (composer::update(&sp, &body)?, 0, 0),
+                    "CISA" => (cisa(&sp, &body)?, 0, 0),
                     _ => osv(&sp, key, &body, fetch, batch)?,
                 };
                 let old = before.get(key);
@@ -830,6 +871,9 @@ fn populate(
                 }
                 let (newtag, date) = if pending > 0 {
                     ("", old.map_or(base.as_str(), |s| s.2.as_str()))
+                } else if direct > 0 {
+                    // A bulk-list ETag alone can't verify an omitted record.
+                    ("", checked.as_str())
                 } else {
                     (tag.as_str(), checked.as_str())
                 };
@@ -837,11 +881,14 @@ fn populate(
                     "INSERT OR REPLACE INTO feed_state VALUES(?,?,?,?)",
                     params![key, newtag, last, date],
                 )?;
-                Ok(pending)
+                Ok((pending, direct))
             };
             match apply() {
-                Ok(n) => {
+                Ok((n, direct)) => {
                     sp.commit()?;
+                    if direct > 0 {
+                        result.verified_by_id.insert(key.into(), direct);
+                    }
                     if n > 0 {
                         result.pending.insert(key.into(), n);
                     }

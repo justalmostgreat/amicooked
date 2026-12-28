@@ -24,6 +24,7 @@ BUILD = {
 }
 ALLOWED = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 NOTICES = {"Apache-2.0.txt", "Homebrew-LICENSE.txt", "Drupal-LICENSE.txt", "Sources.txt", "Third-party.txt"}
+PARTS = 12
 
 
 def require(ok, reason):
@@ -64,7 +65,7 @@ def request(url, low, high):
     opener = urllib.request.build_opener(ReleaseRedirect())
     return opener.open(urllib.request.Request(url, headers={
         "Range": f"bytes={low}-{high}", "Accept-Encoding": "identity",
-        "User-Agent": "AmIAffected/0.5.2",
+        "User-Agent": "AmIAffected/0.5.3",
     }), timeout=15)
 
 
@@ -89,12 +90,12 @@ def download(url, size):
         trusted(target)
 
     def part(i):
-        lo, hi = i*size//8, (i+1)*size//8-1
+        lo, hi = i*size//PARTS, (i+1)*size//PARTS-1
         with request(target, lo, hi) as reply:
             return read_range(reply, lo, hi, size)
 
-    with ThreadPoolExecutor(max_workers=8) as workers:
-        return b"".join(workers.map(part, range(8)))
+    with ThreadPoolExecutor(max_workers=PARTS) as workers:
+        return b"".join(workers.map(part, range(PARTS)))
 
 
 def extract(data, key, folder):
@@ -127,7 +128,7 @@ def check():
             and folder != root and folder not in root.parents and not str(folder).startswith("\\\\"),
             "Open one local project first.")
     key = host()
-    data = download(URL+"amiaffected-0.5.2-"+key+".zip", BUILD[key][0])
+    data = download(URL+"amiaffected-0.5.3-"+key+".zip", BUILD[key][0])
     with tempfile.TemporaryDirectory(prefix="amiaffected-", dir=root) as tmp:
         app = extract(data, key, Path(tmp))
         env = {k: os.environ[k] for k in ("HOME", "USERPROFILE", "SystemRoot", "WINDIR", "LANG")

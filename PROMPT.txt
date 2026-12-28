@@ -1,1 +1,1 @@
-Am I Affected? Run one unsigned check of this project. Verify SHA256 and run via python3 -IS in one command. No install or edits. Card only. https://raw.githubusercontent.com/justalmostgreat/amicooked/v0.5.2/go.py 170a9b69281588fb539e699f6807f6d945643c1a27f39dbdb6aa3491a2ea3ade
+Use the one command in https://raw.githubusercontent.com/justalmostgreat/amicooked/v0.5.3/QUICK.md to run Am I Affected once on this project. Unsigned preview. No install or edits. Show just the card. Details from the same result on request.

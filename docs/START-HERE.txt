@@ -1,7 +1,7 @@
-Am I Affected? 0.5.2
+Am I Affected? 0.5.3
 
 Open your project in a local Codex or Claude Code chat. Ask your assistant
-to use the verified 0.5.2 release for a one-time project check. Keep the ZIP
+to use the verified 0.5.3 release for a one-time project check. Keep the ZIP
 next to its START.md guide. You can leave Terminal closed.
 
 The quick check uses temporary files. No install, edits or daily jobs.

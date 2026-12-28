@@ -15,6 +15,12 @@ pub struct Refresh {
     pub pending: BTreeMap<String, u32>,
     #[serde(default)]
     pub refreshed: Vec<String>,
+    /// Providers that confirmed their saved list is current without a rewrite.
+    #[serde(default)]
+    pub unchanged: Vec<String>,
+    /// Counts of active records verified directly after leaving the bulk index.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub verified_by_id: BTreeMap<String, u32>,
     #[serde(default)]
     pub sources: Vec<String>,
 }
@@ -26,6 +32,8 @@ impl Refresh {
             failed: vec![],
             pending: BTreeMap::new(),
             refreshed: vec![],
+            unchanged: vec![],
+            verified_by_id: BTreeMap::new(),
             sources: vec![],
         }
     }

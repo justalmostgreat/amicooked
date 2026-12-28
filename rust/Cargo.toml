@@ -1,6 +1,6 @@
 [package]
 name = "amiaffected"
-version = "0.5.2"
+version = "0.5.3"
 edition = "2024"
 publish = false
 description = "Local project checks with automatic advisory refresh and offline fallback"

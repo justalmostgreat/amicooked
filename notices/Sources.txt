@@ -1,4 +1,4 @@
-Am I Affected? 0.5.2
+Am I Affected? 0.5.3
 Public data and software credits
 
 The offline catalog is an adapted index. It selects supported package entries,

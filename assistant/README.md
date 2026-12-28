@@ -16,7 +16,7 @@ The assistant can read the same [skill](skills/amiaffected/SKILL.md) with `guide
 
 ## Ownership and removal
 
-Preview with `setup --assistant codex`, `setup --assistant claude` or `setup --assistant both`. Only after approval, append `--approve`. An exact reinstall is safe. By default any different scanner or skill stays in place. An explicitly approved `--upgrade` can replace the known 0.5.0 or 0.5.1 scanner for the matching platform and that assistant’s unmodified files. An existing daily configuration blocks scanner replacement. Custom instructions stay untouched.
+Preview with `setup --assistant codex`, `setup --assistant claude` or `setup --assistant both`. Only after approval, append `--approve`. An exact reinstall is safe. By default any different scanner or skill stays in place. An explicitly approved `--upgrade` can replace the known 0.5.0, 0.5.1 or 0.5.2 scanner for the matching platform and that assistant’s unmodified files. An existing daily configuration blocks scanner replacement. Custom instructions stay untouched.
 
 With informed permission for both setup and the check, `setup --assistant codex --approve --review <project>` returns a single card. Use `claude` for Claude Code. For a previously installed scanner use `review --folder <project> --json`. Either way, the preview shares the exact warning data used for the check. `--offline` uses the saved list. A preview never authorizes an edit.
 Exit 2 can indicate a blocked skill, so first check whether the response confirms scanner installation. Do not force a change.

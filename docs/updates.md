@@ -1,6 +1,6 @@
 # The warning list
 
-The 0.5.2 candidate contains a catalog checked on **December 28, 2026 at 07:09 UTC**. It has 311,857 package records and 1,867 entries from CISA’s known-exploited list. The counts include rows from multiple sources. The same warning can have several entries. The check time says when the app reached the providers. Each provider may have older data.
+The 0.5.3 preview contains a catalog checked on **December 28, 2026 at 07:09 UTC**. It has 311,857 package records and 1,867 entries from CISA’s known-exploited list. The counts include rows from multiple sources. The same warning can have several entries. The check time says when the app reached the providers. Each provider may have older data.
 
 | Package source | Bundled records |
 | --- | ---: |
@@ -10,6 +10,10 @@ The 0.5.2 candidate contains a catalog checked on **December 28, 2026 at 07:09 U
 | Homebrew | 17,442 |
 
 ## Before each check
+
+If an advisory disappears from a bulk OSV list, the scanner checks the individual OSV record by its public ID. An active record with the right ID and a valid, current timestamp stays in the comparison. The next refresh checks it again even when the index hasn’t changed. A confirmed withdrawal can remove it. Missing or invalid evidence leaves the old warning in place and marks the check incomplete.
+
+Details distinguish lists that changed from lists the provider confirmed were unchanged. Records confirmed outside the index are counted in `verified_by_id`. No package list is sent.
 
 The scanner checks the public feeds before matching versions locally. It does this for scans, targeted advisory checks, reports requested through the tool server, previewing project fixes and the opt-in daily worker. The demo always uses the bundled list. Applying or undoing a reviewed change never silently downloads a different plan.
 

@@ -17,18 +17,19 @@ import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-URL = "https://github.com/justalmostgreat/amicooked/releases/download/v0.5.2/"
+URL = "https://github.com/justalmostgreat/amicooked/releases/download/v0.5.3/"
 # Archive bytes, archive SHA-256, executable SHA-256.
 BUILD = {
-    "macos-arm64": (32741302, "0cd24e6d12f25a931e32c255bcc7b6957953fe1d8e5a47206f34b22db398e059", "d766c36f0cfe3b74e8534dd5f29258f1023b2d61333d8d8b855228b28aef0017"),
-    "macos-x64": (33261813, "b3b9caef588eb8618547e4dae376daa60b3c36f9d8bcf1c62e0c0df22f371bac", "4960faf5f9d7ded6aca443233ef8d8ef28f732d2cca9b9f9b0c07f02fe3f2631"),
-    "windows-x64": (32919792, "e8cf40ec5e095b2f9956b18d762bffa10d2eeeb5aa32fb8ad2d250e0ea662af6", "315013635c3e5d0fdd4f8d83300b5a0d01915b4ba673ded6fb627d14c8431010"),
-    "windows-arm64": (32667405, "cbc9d48bf0db00562ece6c40ce040bb5216bfc6de56295ed8531a2f01221888c", "f1c5ebdaf82121a6aa85ad1be7296bb256c049726d4d95cffa8b8dd1f7e81133"),
-    "linux-x64": (33050823, "d2e10b265d49fac3726ec3bf654ca36603671f4e95d23e6486ccf2731c4f3219", "34cf019672082dd4e78c3baddc5a2aa7a72297838152fa6570090a19887b0265"),
-    "linux-arm64": (32742554, "81e2189c388f330e3cb44f1ca7d2efcb2edca3a13133daf8bed6d3ae7fde97eb", "d45e8d38e8604d521be29190f4b94bf2566bc45f98fef25eae8d2d92d4208125"),
+    "macos-arm64": (32743039, "62524426bd6f83cebd8ab3cc35ebf3874f008547c8203720a6a0aa62cf9a5a31", "f6b4965c792bc3fdbc9e0f5a473e005dc488bac0494c9eeb052d6183eb35a6d2"),
+    "macos-x64": (33266080, "4239fd1decc185bdfe23c99007f0abbcf52d26a9ce31f40e8ddbddc8df261fb5", "e35a3b3b03ab8a14abc2606a8e48f3a88efb2eec99e09a10e848c6edda3e5e9a"),
+    "windows-x64": (32921272, "690e263b24b12a4d9fdc04e0f8b289efba7e50c62eb14abf42b799a57b8c25b1", "60bf27ffe503b09bc37d057b3e7a00001f19141bdc4b2a2dcd335a207a0ac1ef"),
+    "windows-arm64": (32669368, "373b24a43223a607162e51152e1afd03f95b825afbf63e61e6e425eda918dc47", "fadc19dd710198c48e5f6bde753b430fb9f977f195c928ec8d7716762571e5da"),
+    "linux-x64": (33053889, "33037a806facfbdf1bfc950821c2179a8264cb3d4c395bf9a99309ec1ac702ef", "3465968c4e84da58aebc5bd46ba2de11f0dfa205cf09b5b7f777b3a6ac3f436b"),
+    "linux-arm64": (32746089, "20ebb76b47984a24392787e6be5184d35eaa415fdb747d3f6bab85a6320b496f", "c29101ad2ae1232da0a0fcb450b8c3f2caac4fe0223097615de6ef9c0fcfba1a"),
 }
 ALLOWED = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"}
 NOTICES = {"Apache-2.0.txt", "Homebrew-LICENSE.txt", "Drupal-LICENSE.txt", "Sources.txt", "Third-party.txt"}
+PARTS = 12
 
 
 def require(ok, reason):
@@ -69,7 +70,7 @@ def request(url, low, high):
     opener = urllib.request.build_opener(ReleaseRedirect())
     return opener.open(urllib.request.Request(url, headers={
         "Range": f"bytes={low}-{high}", "Accept-Encoding": "identity",
-        "User-Agent": "AmIAffected/0.5.2",
+        "User-Agent": "AmIAffected/0.5.3",
     }), timeout=15)
 
 
@@ -94,12 +95,12 @@ def download(url, size):
         trusted(target)
 
     def part(i):
-        lo, hi = i*size//8, (i+1)*size//8-1
+        lo, hi = i*size//PARTS, (i+1)*size//PARTS-1
         with request(target, lo, hi) as reply:
             return read_range(reply, lo, hi, size)
 
-    with ThreadPoolExecutor(max_workers=8) as workers:
-        return b"".join(workers.map(part, range(8)))
+    with ThreadPoolExecutor(max_workers=PARTS) as workers:
+        return b"".join(workers.map(part, range(PARTS)))
 
 
 def extract(data, key, folder):
@@ -132,7 +133,7 @@ def check():
             and folder != root and folder not in root.parents and not str(folder).startswith("\\\\"),
             "Open one local project first.")
     key = host()
-    data = download(URL+"amiaffected-0.5.2-"+key+".zip", BUILD[key][0])
+    data = download(URL+"amiaffected-0.5.3-"+key+".zip", BUILD[key][0])
     with tempfile.TemporaryDirectory(prefix="amiaffected-", dir=root) as tmp:
         app = extract(data, key, Path(tmp))
         env = {k: os.environ[k] for k in ("HOME", "USERPROFILE", "SystemRoot", "WINDIR", "LANG")

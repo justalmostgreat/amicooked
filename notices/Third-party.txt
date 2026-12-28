@@ -1,4 +1,4 @@
-Am I Affected? 0.5.2
+Am I Affected? 0.5.3
 Third-party acknowledgments
 
 The following list includes the locked Rust packages, including build-only

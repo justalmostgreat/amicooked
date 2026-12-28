@@ -58,7 +58,7 @@ def main(binary):
             return json.loads(run(*args,**kw))
         def setup(client,*args,code=0):
             return obj("setup","--assistant",client,"--approve",*args,exe=local,code=code)
-        check("right build","0.5.2" in run("--version",exe=local))
+        check("right build","0.5.3" in run("--version",exe=local))
         check("preview does not install","Preview only" in run("setup","--assistant","codex",exe=local) and not app.exists() and not codex.exists())
         info=setup("codex")
         check("Codex only without client command",info["codex"]=="installed" and info["scanner"]=="installed"

@@ -11,9 +11,10 @@ import sys
 import zipfile
 
 SOURCE=Path(__file__).resolve().parents[1]
-VERSION="0.5.2"
+VERSION="0.5.3"
 TARGETS=("macos-arm64","macos-x64","windows-x64","windows-arm64","linux-x64","linux-arm64")
 URL="https://github.com/justalmostgreat/amicooked/releases/download/v"+VERSION+"/"
+RAW="https://raw.githubusercontent.com/justalmostgreat/amicooked/v"+VERSION+"/"
 NOTICE_FILES={"Apache-2.0.txt","Homebrew-LICENSE.txt","Drupal-LICENSE.txt","Sources.txt","Third-party.txt"}
 
 def digest(data):
@@ -66,6 +67,20 @@ def main(directory,out):
     quick=launcher.replace("{{URL}}", URL).replace("{{PINS}}", "\n".join(pins))
     compile(quick, "go.py", "exec")
     (out/"go.py").write_bytes(quick.encode())
+    command=(
+        'python3 -IS -c "import hashlib,subprocess,sys,urllib.request; '
+        f"data=urllib.request.urlopen('{RAW}go.py',timeout=15).read(16384); "
+        f"hashlib.sha256(data).hexdigest()=='{digest(quick.encode())}' or sys.exit('Launcher checksum mismatch'); "
+        "sys.exit(subprocess.run([sys.executable,'-IS','-'],input=data).returncode)"+'"'
+    )
+    assert len(quick.encode())<16384 and len(command)<512 and command.count('"')==2
+    guide=(SOURCE/"scripts/quick-guide.template.md").read_text(encoding="utf-8")
+    assert guide.count("{{RUN}}")==guide.count("{{SOURCE}}")==1
+    (out/"QUICK.md").write_bytes(guide.replace("{{RUN}}",command).replace("{{SOURCE}}",quick).encode())
+    prompt=(f"Use the one command in {RAW}QUICK.md to run Am I Affected once on this project. "
+            "Unsigned preview. No install or edits. Show just the card. Details from the same result on request.")
+    assert len(prompt)<=280 and prompt.isascii()
+    (out/"PROMPT.txt").write_bytes((prompt+"\n").encode())
     print("go.py SHA-256", digest(quick.encode()))
     print("All six payloads verified")
 if __name__=="__main__":
