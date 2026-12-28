@@ -170,6 +170,7 @@ pub fn select(records: Vec<Record>) -> Vec<(Record, Matcher)> {
 
 #[derive(Serialize)]
 pub struct Meta {
+    pub refresh: crate::update::Refresh,
     pub date: String,
     pub count: usize,
     pub kev: usize,
@@ -183,12 +184,23 @@ pub struct Catalog {
 impl Catalog {
     fn connect(path: &Path) -> Result<Connection> {
         let db=Connection::open_with_flags(path,OpenFlags::SQLITE_OPEN_READ_ONLY|OpenFlags::SQLITE_OPEN_NO_MUTEX)
-            .context("Cannot open local catalog. Keep amicooked.sqlite beside the executable or provide --catalog.")?;
+            .context("Cannot open local catalog. Keep amiaffected-mac.sqlite beside the executable or provide --catalog.")?;
         db.execute_batch("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF;")?;
         Ok(db)
     }
     pub fn stamp(path: &Path) -> Result<String> {
         Ok(Self::connect(path)?.query_row("SELECT stamp FROM meta", [], |r| r.get(0))?)
+    }
+    pub fn checked_stamp(path: &Path) -> Result<String> {
+        let db = Self::connect(path)?;
+        let check: String = db.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+        ensure!(
+            check == "ok",
+            "The cached catalog did not pass its integrity check"
+        );
+        let stamp:String=db.query_row("SELECT stamp FROM meta WHERE count=(SELECT count(*) FROM records) AND (SELECT count(*) FROM feed_state)=4 AND EXISTS(SELECT 1 FROM known) AND EXISTS(SELECT 1 FROM aliases) AND EXISTS(SELECT 1 FROM news)",[],|r|r.get(0))?;
+        chrono::DateTime::parse_from_rfc3339(&stamp)?;
+        Ok(stamp)
     }
     pub fn open(path: &Path) -> Result<Self> {
         let db = Self::connect(path)?;
@@ -205,6 +217,7 @@ impl Catalog {
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<rusqlite::Result<HashMap<_, _>>>()?;
         let meta = Meta {
+            refresh: crate::update::Refresh::state("offline"),
             date,
             count,
             kev: known.len(),
@@ -251,9 +264,9 @@ mod tests {
     #[test]
     #[ignore = "requires the full offline snapshot in ../dist"]
     fn complete_catalog() -> Result<()> {
-        let path = std::env::var_os("AMICOOKED_TEST_DB")
+        let path = std::env::var_os("AMIAFFECTED_MAC_TEST_DB")
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| "../dist/amicooked.sqlite".into());
+            .unwrap_or_else(|| "../dist/amiaffected-mac.sqlite".into());
         let db = Catalog::open(&path)?;
         let mut stmt = db.db.prepare("SELECT eco,name,data FROM records")?;
         let mut cursor = stmt.query([])?;

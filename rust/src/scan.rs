@@ -117,6 +117,8 @@ pub struct Entry {
 }
 #[derive(Serialize, Debug)]
 pub struct Row {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worst_case: Option<Str>,
     #[serde(flatten)]
     pub pkg: Package,
     pub status: Status,
@@ -329,13 +331,13 @@ fn plan(rows: &[Row]) -> Vec<Json> {
     for row in rows {
         for e in &row.evidence {
             if e.status == Status::Affected && e.kind != CACHE {
-                entries.push((&row.pkg, e))
+                entries.push((&row.pkg, e, row.worst_case))
             }
         }
     }
-    entries.sort_by_cached_key(|(p, e)| rank(p, e));
+    entries.sort_by_cached_key(|(p, e, _)| rank(p, e));
     let mut out = vec![];
-    for (p, e) in entries {
+    for (p, e, worst_case) in entries {
         let x = e.exposure.as_ref().unwrap();
         let key = if webui(p, x) {
             (PYPI, "open-webui", "", "")
@@ -377,7 +379,7 @@ fn plan(rows: &[Row]) -> Vec<Json> {
                     .map(|v| format!("{} {v}", p.process))
             })
             .collect();
-        let mut step = json!({"package":p.name,"version":e.version,"minimum_fix":e.fix,"remaining":e.other_advisories.len(),
+        let mut step = json!({"worst_case":worst_case,"package":p.name,"version":e.version,"minimum_fix":e.fix,"remaining":e.other_advisories.len(),
             "application":x.application,"processes":x.processes.len(),"tools":tools,"runtimes":runtimes,
             "condition":p.condition,"confidence":p.confidence,"ecosystem":p.ecosystem,"advisory":p.label,
             "priority":e.priority,"action":e.action,"state":x.state,"network":x.network,"known_exploited":p.exploited.is_some()});
@@ -521,6 +523,7 @@ pub fn scan<'a>(
                     .then_with(|| a.server.cmp(&b.server))
             });
             rows.push(Row {
+                worst_case: None,
                 pkg,
                 status: evidence[0].status,
                 evidence,
@@ -575,6 +578,13 @@ pub fn scan<'a>(
     }
     if filter.installed_only {
         rows.sort_by(sorting);
+    }
+    for row in &mut rows {
+        row.status = row.evidence[0].status;
+        if row.status == Status::Affected {
+            let p = &row.pkg;
+            row.worst_case = Some(crate::impact::explain(&p.label, &p.name, &p.id, &p.summary));
+        }
     }
     // The JSON status, counts and fix plan describe the same filtered rows.
     let status = if query.is_some() && packages.is_empty() {

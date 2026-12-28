@@ -2,12 +2,14 @@ mod catalog;
 mod component;
 mod demo;
 mod discovery;
+mod impact;
 mod inventory;
 mod mac;
 mod mcp;
 mod processes;
 mod report;
 mod scan;
+mod update;
 mod versions;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -30,15 +32,25 @@ use std::{
 
 #[derive(Parser)]
 #[command(
-    name = "amicooked",
+    name = "amiaffected-mac",
     version,
-    about = "am i cooked?  ·  Read-only Mac scanner. Checks local advisories offline."
+    about = "Am I Affected?  ·  Checks public warning feeds before matching software locally. Use --offline to skip downloads."
 )]
 struct Cli {
-    #[arg(long, global = true, help = "Path to a local SQLite advisory catalog")]
+    #[arg(
+        long,
+        global = true,
+        help = "Pin a local SQLite catalog and skip downloads"
+    )]
     catalog: Option<PathBuf>,
     #[command(subcommand)]
     command: Action,
+    #[arg(
+        long,
+        global = true,
+        help = "Use local data only. Never contact update feeds."
+    )]
+    offline: bool,
 }
 #[derive(Subcommand)]
 enum Action {
@@ -68,7 +80,7 @@ enum Action {
         )]
         no_prompt: bool,
     },
-    /// Check one CVE or GitHub advisory ID offline
+    /// Check one CVE or GitHub advisory ID
     Check {
         advisory: String,
         #[command(flatten)]
@@ -89,14 +101,14 @@ enum Action {
         #[arg(long)]
         json: bool,
     },
-    /// Show recent CVEs in the local catalog
+    /// Check feeds and show recent warnings without reading local packages
     Latest {
         #[arg(long,default_value_t=12,value_parser=clap::value_parser!(u16).range(1..=500))]
         limit: u16,
         #[arg(long)]
         json: bool,
     },
-    /// Serve read-only offline tools over standard input and output
+    /// Serve tools over standard input and output. Pass --offline to disable public checks
     Mcp {
         #[command(flatten)]
         location: Location,
@@ -133,8 +145,6 @@ struct Location {
     folder: Vec<PathBuf>,
     #[arg(long,value_parser=clap::value_parser!(u8).range(0..=40))]
     depth: Option<u8>,
-    #[arg(long, help = "Compatibility option. This binary always runs offline.")]
-    offline: bool,
 }
 #[derive(Deserialize)]
 struct Saved {
@@ -148,35 +158,45 @@ pub struct Runtime {
     folders: Vec<PathBuf>,
     depth: usize,
     catalog: Option<PathBuf>,
+    offline: bool,
 }
 fn settings(home: &Path) -> PathBuf {
-    home.join("Library/Application Support/AmICooked")
+    home.join("Library/Application Support/AmIAffectedMac")
 }
 fn catalog_path(home: &Path, explicit: Option<&Path>, sample: bool) -> Result<PathBuf> {
     if let Some(path) = explicit {
         return Ok(path.to_path_buf());
     }
     let exe = env::current_exe()?.canonicalize()?;
-    let mut bundled = exe.with_file_name("amicooked.sqlite");
+    let mut bundled = exe.with_file_name("amiaffected-mac.sqlite");
     if !bundled.is_file()
         && let Some(project) = exe.ancestors().nth(4)
         && project.join("rust/Cargo.toml").is_file()
         && exe.starts_with(project.join("rust/target"))
     {
-        bundled = project.join("dist/amicooked.sqlite");
+        bundled = project.join("dist/amiaffected-mac.sqlite");
     }
     let updated = settings(home).join("catalog.sqlite");
     if (!sample || !bundled.is_file())
         && updated.is_file()
         && !updated.is_symlink()
-        && (!bundled.is_file() || Catalog::stamp(&updated)? >= Catalog::stamp(&bundled)?)
+        && settings(home)
+            .canonicalize()
+            .is_ok_and(|s| s == settings(home))
+        && let Ok(stamp) = Catalog::checked_stamp(&updated)
+        && Catalog::stamp(&bundled).map_or(true, |initial| stamp >= initial)
     {
         return Ok(updated);
     }
     Ok(bundled)
 }
 impl Runtime {
-    fn new(home: PathBuf, catalog: Option<PathBuf>, location: Location) -> Result<Self> {
+    fn new(
+        home: PathBuf,
+        catalog: Option<PathBuf>,
+        location: Location,
+        offline: bool,
+    ) -> Result<Self> {
         let prefs = settings(&home).join("scope.json");
         let saved = if location.scope.is_none() && location.folder.is_empty() && prefs.exists() {
             let prefs: Saved = serde_json::from_str(&read_file(&prefs, 100_000)?)
@@ -223,6 +243,7 @@ impl Runtime {
             folders,
             depth: location.depth.map_or(saved.depth, usize::from),
             catalog,
+            offline,
         })
     }
     fn inventory(&self) -> Inventory {
@@ -230,8 +251,8 @@ impl Runtime {
         inv.collect(&self.folders);
         inv
     }
-    fn database(&self) -> Result<Catalog> {
-        Catalog::open(&catalog_path(&self.home, self.catalog.as_deref(), false)?)
+    fn database(&self, offline: bool) -> Result<Catalog> {
+        update::open(&self.home, self.catalog.as_deref(), self.offline || offline)
     }
 }
 
@@ -286,7 +307,7 @@ fn execute(
     if (brief || filters.exposure.is_some()) && runtime.scope != "mac" {
         bail!("Choose --scope mac for live evidence and brief reports.")
     }
-    let db = runtime.database()?;
+    let db = runtime.database(false)?;
     let inv = runtime.inventory();
     let result = scan(&inv, &db, id.as_deref(), &filters)?;
     if output.json {
@@ -306,7 +327,7 @@ fn execute(
             all: filters.package.is_some() && !output.share,
         };
         if !view.share {
-            println!("am i cooked?    /    OFFLINE");
+            println!("Am I Affected?    /    LOCAL CHECK");
         }
         println!("{}", report::text(&result, &view));
     }
@@ -332,7 +353,7 @@ fn execute(
 fn run(cli: Cli) -> Result<u8> {
     let home = PathBuf::from(env::var_os("HOME").context("Set HOME to a local user directory")?)
         .canonicalize()?;
-    let runtime = |location| Runtime::new(home.clone(), cli.catalog.clone(), location);
+    let runtime = |location| Runtime::new(home.clone(), cli.catalog.clone(), location, cli.offline);
     match cli.command {
         Action::Agents { location, json } => {
             let inv = runtime(location)?.inventory();
@@ -340,7 +361,7 @@ fn run(cli: Cli) -> Result<u8> {
                 write_json(&inv.stats())?
             } else {
                 println!(
-                    "am i cooked?    /    AGENTS\n{}",
+                    "Am I Affected?    /    AGENTS\n{}",
                     report::agents(&inv.stats(), true)
                 )
             }
@@ -351,12 +372,15 @@ fn run(cli: Cli) -> Result<u8> {
             walkthrough,
         )?,
         Action::Latest { limit, json } => {
-            let db = Catalog::open(&catalog_path(&home, cli.catalog.as_deref(), false)?)?;
+            let db = update::open(&home, cli.catalog.as_deref(), cli.offline)?;
             let news = report::news(&db, limit.into())?;
             if json {
                 write_json(&news)?
             } else {
-                println!("am i cooked?    /    LATEST\n{}", report::news_text(&news))
+                println!(
+                    "Am I Affected?    /    LATEST\n{}",
+                    report::news_text(&news)
+                )
             }
         }
         Action::Check {
@@ -464,10 +488,10 @@ fn main() -> ExitCode {
                 );
             } else if sharing {
                 eprintln!(
-                    "am i cooked? · Unable to show this view. Check the catalog and settings in private."
+                    "Am I Affected? · Unable to show this view. Check the catalog and settings in private."
                 );
             } else {
-                eprintln!("am i cooked? · {err}")
+                eprintln!("Am I Affected? · {err}")
             }
             ExitCode::from(2)
         }

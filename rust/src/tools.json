@@ -1,7 +1,7 @@
 [
   {
     "name": "check_cve",
-    "description": "Does a known CVE or GHSA match packages here? Reports configured, installed, project and cached evidence.",
+    "description": "Does a known CVE or GHSA match packages here? Reports configured, installed, project and cached evidence. Checks public warning feeds and may update the local data cache unless offline.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -10,6 +10,10 @@
           "minLength": 1,
           "maxLength": 4096,
           "description": "One CVE or GHSA ID, or text containing one."
+        },
+        "offline": {
+          "type": "boolean",
+          "description": "Skip the feed check for this call. Cannot override an offline server."
         }
       },
       "required": [
@@ -18,15 +22,15 @@
       "additionalProperties": false
     },
     "annotations": {
-      "readOnlyHint": true,
+      "readOnlyHint": false,
       "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
+      "idempotentHint": false,
+      "openWorldHint": true
     }
   },
   {
     "name": "scan_packages",
-    "description": "Check all supported packages in the owner's scope. Mac scope prioritizes known exploitation and observed exposure. A listener alone cannot prove reachability. Returns top advisories by package.",
+    "description": "Check all supported packages in the owner's scope. Mac scope prioritizes known exploitation and observed exposure. A listener alone cannot prove reachability. Returns top advisories by package. Checks public warning feeds and may update the local data cache unless offline.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -71,16 +75,20 @@
           "type": "string",
           "maxLength": 240,
           "minLength": 1
+        },
+        "offline": {
+          "type": "boolean",
+          "description": "Skip the feed check for this call. Cannot override an offline server."
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "annotations": {
-      "readOnlyHint": true,
+      "readOnlyHint": false,
       "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
+      "idempotentHint": false,
+      "openWorldHint": true
     }
   },
   {
@@ -101,7 +109,7 @@
   },
   {
     "name": "latest_cves",
-    "description": "List recent public npm, Python and Homebrew advisories from the local catalog. Use check_cve for personal relevance.",
+    "description": "List recent public npm, Python and Homebrew advisories from the local catalog. Use check_cve for personal relevance. Checks public warning feeds and may update the local data cache unless offline.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -110,21 +118,25 @@
           "minimum": 1,
           "maximum": 25,
           "description": "Number of packages or news items. Default 10."
+        },
+        "offline": {
+          "type": "boolean",
+          "description": "Skip the feed check for this call. Cannot override an offline server."
         }
       },
       "required": [],
       "additionalProperties": false
     },
     "annotations": {
-      "readOnlyHint": true,
+      "readOnlyHint": false,
       "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
+      "idempotentHint": false,
+      "openWorldHint": true
     }
   },
   {
     "name": "fix_prompt",
-    "description": "Prepare a read-only remediation planning prompt for an advisory on this machine. Makes no changes.",
+    "description": "Prepare a remediation planning prompt for an advisory on this machine. No patches. Checks public warning feeds and may update the local data cache unless offline.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -133,6 +145,10 @@
           "minLength": 1,
           "maxLength": 4096,
           "description": "One CVE or GHSA ID, or text containing one."
+        },
+        "offline": {
+          "type": "boolean",
+          "description": "Skip the feed check for this call. Cannot override an offline server."
         }
       },
       "required": [
@@ -141,10 +157,10 @@
       "additionalProperties": false
     },
     "annotations": {
-      "readOnlyHint": true,
+      "readOnlyHint": false,
       "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
+      "idempotentHint": false,
+      "openWorldHint": true
     }
   }
 ]

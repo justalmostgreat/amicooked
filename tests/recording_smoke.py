@@ -1,4 +1,4 @@
-"""Test the exact recording launchers. The live check is opt-in and offline."""
+"""Test the exact recording launchers. The optional live recording launcher explicitly uses offline mode."""
 
 import argparse
 import fcntl
@@ -20,8 +20,8 @@ ROWS, COLS = 28, 90
 
 def verify_screen(payload, live, after):
     plain = ANSI.sub(b"", payload).decode("utf-8").replace("\r", "")
-    assert plain.count("am i cooked?") == 1
-    assert "OFFLINE" in plain and "\033" not in plain
+    assert plain.count("Am I Affected?") == 1
+    assert ("Offline by request" if live else "OFFLINE") in plain and "\033" not in plain
     for field in [
         "/Users/",
         "/var/",
@@ -94,6 +94,6 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=Path)
     parser.add_argument("--live", action="store_true", help="Also read Mac metadata in this account.")
     args = parser.parse_args()
-    run(args.folder / "amicooked-sample.command", False)
+    run(args.folder / "amiaffected-mac-sample.command", False)
     if args.live:
-        run(args.folder / "amicooked-live.command", True)
+        run(args.folder / "amiaffected-mac-live.command", True)

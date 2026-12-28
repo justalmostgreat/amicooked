@@ -1,9 +1,9 @@
 [package]
-name = "amicooked"
-version = "0.3.2"
+name = "amiaffected-mac"
+version = "0.4.0"
 edition = "2024"
 publish = false
-description = "Offline package and exposure checks for macOS"
+description = "Local Mac package checks with automatic advisory refresh and offline fallback"
 
 [dependencies]
 anyhow = "1.0"

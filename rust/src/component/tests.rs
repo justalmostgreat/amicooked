@@ -203,6 +203,7 @@ fn fixture_catalog() -> crate::catalog::Catalog {
         db,
         known: Default::default(),
         meta: crate::catalog::Meta {
+            refresh: crate::update::Refresh::state("offline"),
             date: "2026-01-01".into(),
             count: 2,
             homebrew: 2,

@@ -18,8 +18,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "amicooked"
-version = "0.3.2"
+name = "amiaffected-mac"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "chrono",

@@ -1,7 +1,7 @@
 {
-  "name": "amicooked-assistant",
-  "version": "1.0.0",
-  "description": "Explain local AmICooked package warnings in plain English. Start with a fictional example, then choose whether to inspect your Mac.",
+  "name": "amiaffected-mac-assistant",
+  "version": "1.1.0",
+  "description": "Explain Mac security warnings, when they matter and the next safe step. Start with a fictional example, then choose whether to inspect your Mac.",
   "homepage": "https://github.com/justalmostgreat/amicooked",
   "repository": "https://github.com/justalmostgreat/amicooked",
   "author": {

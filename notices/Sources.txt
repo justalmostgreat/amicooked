@@ -1,4 +1,4 @@
-am i cooked? 0.3.2
+Am I Affected? 0.4.0
 Public data and software credits
 
 The offline catalog is an adapted index. It selects supported package entries,
@@ -33,6 +33,8 @@ See Apache-2.0.txt for the Apache License 2.0 text.
 
 Homebrew contributors (BSD 2-Clause). See Homebrew-LICENSE.txt.
 https://formulae.brew.sh/api/advisories.json
+https://github.com/Homebrew/advisory-database
+https://github.com/cisagov/kev-data
 https://github.com/Homebrew/homebrew-core
 
 US Cybersecurity and Infrastructure Security Agency

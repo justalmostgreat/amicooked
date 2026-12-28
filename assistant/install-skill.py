@@ -7,7 +7,7 @@ from pathlib import Path
 
 FILES = ('SKILL.md', 'agents/openai.yaml', 'references/connect.md', 'references/example.md')
 ROOT = Path(__file__).resolve().parent
-SOURCE = ROOT / 'skills' / 'amicooked'
+SOURCE = ROOT / 'skills' / 'amiaffected-mac'
 
 
 def inspect(path):
@@ -45,8 +45,8 @@ def main():
     args = parser.parse_args()
     home = Path.home()
     claude = Path(os.environ.get('CLAUDE_CONFIG_DIR') or str(home / '.claude')).expanduser()
-    paths = {'codex': home / '.agents' / 'skills' / 'amicooked',
-             'claude': claude / 'skills' / 'amicooked'}
+    paths = {'codex': home / '.agents' / 'skills' / 'amiaffected-mac',
+             'claude': claude / 'skills' / 'amiaffected-mac'}
     selected = ['codex', 'claude'] if args.client == 'both' else [args.client]
     if SOURCE.is_symlink() or any((SOURCE / name).is_symlink() or not (SOURCE / name).is_file()
                                   or SOURCE not in (SOURCE / name).resolve().parents for name in FILES):
@@ -58,9 +58,9 @@ def main():
         raise ValueError('The selected clients share a folder. Choose one client.')
     if any(a in b.parents for a in resolved for b in resolved):
         raise ValueError('The skill folders overlap. Choose separate locations.')
-    labels = {'codex': '~/.agents/skills/amicooked',
+    labels = {'codex': '~/.agents/skills/amiaffected-mac',
               'claude': ('$CLAUDE_CONFIG_DIR' if os.environ.get('CLAUDE_CONFIG_DIR')
-                         else '~/.claude') + '/skills/amicooked'}
+                         else '~/.claude') + '/skills/amiaffected-mac'}
     states = {}
     for k in selected:
         try:

@@ -95,7 +95,7 @@ pub fn run(db: &Catalog, after: bool, walkthrough: bool) -> Result<()> {
         }
         println!(
             "{}",
-            styled("am i cooked?    /    SAMPLE MAC    /    OFFLINE", "1;36")
+            styled("Am I Affected?    /    SAMPLE MAC    /    OFFLINE", "1;36")
         );
         println!(
             "{}\nSimulated install and process. Real advisory data.\n",
@@ -146,7 +146,7 @@ pub fn run(db: &Catalog, after: bool, walkthrough: bool) -> Result<()> {
                 )
             }
             println!(
-                "\nBrotli unpacks compressed web responses. A malicious response could\ncrash this helper or let someone run code with its permissions.\n"
+                "\nWhat could happen · If the helper unpacks harmful web data, it could\ncrash or let someone run code with the helper’s permissions.\n"
             );
             println!(
                 "{}",

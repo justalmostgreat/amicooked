@@ -63,9 +63,14 @@ pub fn news(db: &Catalog, limit: usize) -> Result<Json> {
 }
 pub fn news_text(data: &Json) -> String {
     let mut lines = vec![format!(
-        "Public feed from {} · no local inventory check",
+        "Public catalog from {} · no local inventory check",
         day(data["catalog"]["date"].as_str().unwrap_or(""))
     )];
+    if let Ok(state) =
+        serde_json::from_value::<crate::update::Refresh>(data["catalog"]["refresh"].clone())
+    {
+        lines.push(state.message());
+    }
     for item in data["news"].as_array().into_iter().flatten() {
         let f = |k: &str| item[k].as_str().unwrap_or("");
         lines.push(clean(&format!(
@@ -102,7 +107,6 @@ pub fn text(report: &Report, view: &View) -> String {
     let mut lines = vec![];
     let stats = &report.stats;
     let scope = stats["scope"].as_str().unwrap_or("standard");
-    let mac = scope == "mac";
     let affected = report.rows.iter().any(|r| r.status == Status::Affected);
     let status = if report.query.is_some() || report.status == "empty" {
         report.status
@@ -153,7 +157,7 @@ pub fn text(report: &Report, view: &View) -> String {
     };
     if view.share {
         lines.push(format!(
-            "am i cooked?    /    {} SCAN    /    OFFLINE",
+            "Am I Affected?    /    {} SCAN    /    LOCAL MATCHING",
             scope.to_uppercase()
         ));
         lines.push("─".repeat(72));
@@ -168,6 +172,7 @@ pub fn text(report: &Report, view: &View) -> String {
         "{} distinct package records · {scope} scope · Local catalog {stamp}",
         stats["unique"]
     ));
+    lines.push(report.catalog.refresh.message());
     if let Some(info) = &report.exposure_summary {
         let m = &stats["mac"];
         lines.push(format!(
@@ -221,6 +226,9 @@ pub fn text(report: &Report, view: &View) -> String {
                 v("ecosystem"),
                 v("advisory")
             ));
+            if !v("worst_case").is_empty() {
+                lines.push(format!("   What could happen · {}", v("worst_case")));
+            }
             lines.push(format!("   {}", v("action")));
             if task["remaining"] != 0 {
                 lines.push(format!(
@@ -346,6 +354,15 @@ pub fn text(report: &Report, view: &View) -> String {
                     break;
                 }
             }
+            if let Some(worst) = row.worst_case {
+                let context = match first.kind {
+                    CACHE => "Only a stored copy was seen here. ",
+                    PROJECT => "First check whether the project uses this copy. ",
+                    AGENT => "A setting alone does not prove the tool ran. ",
+                    _ => "",
+                };
+                lines.push(format!("   What could happen · {context}{worst}"));
+            }
             if let Some(action) = first
                 .action
                 .filter(|a| !a.is_empty() && (!view.share || shown == 1))
@@ -371,7 +388,7 @@ pub fn text(report: &Report, view: &View) -> String {
     if view.prompt && affected {
         lines.push("Plan a compatible update for the matched copies above. Verify the active version and conditions, check other advisories, describe rollback and request approval before changing anything. Recheck after restart.".into());
     }
-    if mac && !report.rows.is_empty() {
+    if affected {
         if view.share {
             lines.push(String::new());
         }
@@ -382,10 +399,13 @@ pub fn text(report: &Report, view: &View) -> String {
         "{} scan warnings · {} unresolved versions · No software changed.",
         warnings, stats["unresolved"]
     ));
-    if day(&report.date) > stamp {
-        lines.push(
-            "Snapshot predates today (UTC). Check the repository for a newer snapshot.".into(),
+    if day(&report.date) > stamp
+        && !matches!(
+            report.catalog.refresh.status.as_str(),
+            "updated" | "unchanged"
         )
+    {
+        lines.push("Catalog predates today (UTC). A new warning may be missing.".into())
     }
     let output = lines.join("\n");
     if view.share {

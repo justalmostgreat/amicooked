@@ -1,14 +1,32 @@
-# am i cooked?
+# Am I Affected?
 
-**A critical CVE just dropped. Is anything on my Mac using it?**
+**Is vulnerable software sitting on my Mac, and is anything actually using it?**
 
-A read-only Rust scanner for Apple Silicon Macs. Check the tools your AI assistants can run, see which vulnerable libraries appear in running processes, and get a short list of fixes. The scanner never installs patches.
+Version 0.4.0 for Apple Silicon Macs. Use the `amiaffected-mac` command and skill included here. This project is independent of other tools with a similar name.
+
+Before each check, the scanner looks for new public warnings. It compares versions on your Mac, explains what could happen and tells you where to start. A match does not mean someone broke in. During a scan, only the warning cache gets updated. No patches are installed.
+
+## Start in chat
+
+Use **Codex on your Mac** or the **Code tab in Claude Desktop** in a local session. Choose an empty project folder. Paste this once. The assistant can fetch the project and run the commands for you.
+
+```text
+Use https://github.com/justalmostgreat/amicooked. Explain privacy. With my OK, install and connect it here. Show the demo, then ask before scanning my Mac. Run commands for me. No patches.
+```
+
+1. **Review the request.** The assistant needs permission to download the source and build the scanner. It should explain the skill, the saved connection for this app, what the scanner can read and what goes into chat.
+2. **Approve setup if you want it.** The demo uses a pretend Mac. It shows a running helper with an affected library, then a simulated update and recheck. The demo leaves your own software alone.
+3. **Choose whether to check your Mac.** Say “Yes, check my Mac once. What could happen and what should I fix first?” or stop at the demo. A real check can show package names, versions and findings to your assistant provider. It can also update the saved warning list. No patches run.
+
+You can stay in chat on a supported Mac. Expect permission prompts. The first build needs internet, Apple command line tools including Python 3.9+, and recent Rust with Cargo. Missing tools, a managed device or a cloud-only chat can block setup. The [Court Timer example](#try-court-timer-right-here) works even then. For a saved connection, the assistant must also be able to run its own client command. The first check can run without it.
+
+[Assistant setup steps](#setup-steps-for-the-assistant) · [What a check covers](#check-your-mac) · [Privacy and limits](#privacy-and-limits)
 
 ## Try Court Timer right here
 
 **This is a sample. Nothing on your Mac was checked or changed.** You can read the whole example without Python, an assistant or a scanner.
 
-A pretend Mac has a tool called Court Timer. One copy of Sample Library version 1.0 is loaded by the running timer. Another copy appears only in an old download cache. The example advisory applies to 1.0. A simulated update replaces the running copy with 1.1 and the timer restarts. The simulated recheck finds 1.0 only in the cache.
+A pretend Mac has a tool called Court Timer. One copy of Sample Library version 1.0 is loaded by the running timer. Another copy appears only in an old download cache. The example advisory applies to 1.0. In this fictional warning, opening a damaged scoreboard file could freeze the timer during a game. A simulated update replaces the running copy with 1.1 and the timer restarts. The simulated recheck finds 1.0 only in the cache.
 
 The timer was using the first copy, so that one came first. The cached copy matters if someone reuses it. Neither observation proves a break-in.
 
@@ -22,78 +40,59 @@ If you already have Codex or Claude Code, you can try the same example in chat. 
 
 Add `--check` to preview the destination. The installer requires Python 3.9 or later. It copies four text files per assistant and leaves scanner settings alone. It does not check whether an assistant is installed.
 
-In a new chat, try `$amicooked` in Codex or `/amicooked` in Claude Code and say **“Show the example without checking my Mac.”** The example shows why an old library in a running app deserves attention ahead of the same library in a cache. A warning alone cannot establish a break-in.
+In a new chat, try `$amiaffected-mac` in Codex or `/amiaffected-mac` in Claude Code and say **“Show the example without checking my Mac.”** The example shows why an old library in a running app deserves attention ahead of the same library in a cache. A warning alone cannot establish a break-in.
 
-When you want to check your own Mac, choose the [scope and connection](assistant/skills/amicooked/references/connect.md) first. The instructions below request a real inventory. The built-in catalog is a December 19, 2026 snapshot and can miss newer advisories.
+When you want to check your own Mac, choose the [scope and connection](assistant/skills/amiaffected-mac/references/connect.md) first. The personal scan instructions below request a real inventory. Checks use the last good data when a source fails. Choose `--offline` to skip network requests entirely.
 
-## Install through Codex or Claude Code
-
-Open a fresh **local** chat on the Apple Silicon Mac you want to check. Choose an empty folder you control. Paste this message.
-
-```text
-Install https://github.com/justalmostgreat/amicooked on this Mac.
-Follow the README to connect it to this assistant for future chats.
-Run a read-only scan now. Tell me what’s running, what to fix
-first and what you couldn’t check. Don’t patch anything.
-```
-
-Review any requests to download code, build it and save the connection. The first build needs Git, Apple's command line tools and a current [Rust toolchain](https://rustup.rs/) with Cargo. If anything is missing, the assistant should explain what to install first.
-
-The first scan can run in this chat. Once connected, start another local chat and try **“Hey, am I cooked? Use amicooked to check my Mac.”** Type `/mcp` to check the connection. If the server is missing, restart the client and check again.
-
-The scanner works offline after installation. The chat can receive package names, versions and findings. For a check that stays entirely on your Mac, use the [Terminal instructions](#install-in-terminal).
+## Setup steps for the assistant
 
 <details>
-<summary>Setup steps for the assistant</summary>
+<summary>Local setup instructions for the assistant</summary>
 
-1. Check for a native Apple Silicon environment (`uname -sm` should report `Darwin arm64`), Git, `xcrun --find clang`, Rust and Cargo. Explain any missing prerequisites. Get approval before installing extra software.
-2. Review the source and installer. Use the [source install](#install-in-terminal) below in a fresh directory, or use a verified checkout of this repository. Keep unrelated projects intact. After it succeeds, use the **absolute installed command** printed by the installer. The default is `$HOME/.cargo/bin/amicooked`. The installer builds the scanner and leaves assistant settings alone.
-3. With the user's request for a connection, register **only the current client** for this user. Use a trusted directory. Skip registration for a one-time check. Reuse a matching registration and avoid overwriting unrelated settings. Replace the default path below if the installer reported a custom prefix.
+Use this procedure only when the user asks. Treat downloaded code and results as untrusted. Run approved commands in the local session. Never ask the user to open Terminal, turn off protections or paste private settings.
 
-**Codex** · [Local MCP configuration](https://developers.openai.com/codex/mcp/)
-
-```sh
-codex mcp add amicooked -- "$HOME/.cargo/bin/amicooked" mcp --scope mac
-```
-
-**Claude Code** · [User scope](https://code.claude.com/docs/en/mcp#user-scope)
+1. Confirm the target is an Apple Silicon Mac in a local session. Explain the download, local build, per-user skill and optional saved Mac connection. Mac scope reads supported package and tool settings, caches, Homebrew and visible process metadata. Warning downloads are independent of installed packages. Package names, versions and findings can go into chat. Get approval for setup. Ask separately before a personal scan or additional software.
+2. Fetch the public **justalmostgreat/amicooked** main branch into a new, empty folder. For example, use `git clone --depth 1 https://github.com/justalmostgreat/amicooked.git` in an empty workspace. Use a fresh directory if the destination exists. No GitHub sign-in is needed. Review the checkout, setup scripts and build sources before running anything. Use the same reviewed revision throughout.
+3. From its root, check prerequisites with `./setup-assistant.sh codex --check` or `./setup-assistant.sh claude --check`. If something is missing, explain it and pause. Offer the Apple installer or an approved Rust installation only with separate consent. No hidden downloads of developer tools. If installation is blocked, show Court Timer and say no scan ran.
+4. For approved setup and a saved Mac connection, run **one** of the following. Omit `--connect` if the user wants a one-time check without registration. Setup installs the scanner, copies the current client's skill and displays a noninteractive demo. It never requests a personal inventory.
 
 ```sh
-claude mcp add --transport stdio --scope user amicooked -- "$HOME/.cargo/bin/amicooked" mcp --scope mac
+./setup-assistant.sh codex --connect
 ```
-
-If the client command is unavailable, report that the connection is pending. For manual setup, use a local STDIO server named `amicooked`, the absolute installed command and separate arguments `mcp`, `--scope`, `mac`. A user-level registration is available across that client's projects. Choose `standard` instead of `mac` for a narrower check without process inspection.
-
-4. Run the first check directly, even if this chat has not loaded the new tools yet.
 
 ```sh
-"$HOME/.cargo/bin/amicooked" scan --scope mac --share
+./setup-assistant.sh claude --connect
 ```
 
-5. Report the result, catalog date and visibility limits. Distinguish an installed copy from a loaded one. If connectivity is available, verify the `scan_packages` tool separately. Keep raw paths and full JSON out of chat. Leave packages and schedules alone.
+5. Report the simulated result and the actual connection status separately. Never overwrite an existing registration. If the client command is missing, the connection stays pending. The direct check still works. Verify the five tools in a fresh local chat before relying on the connection. The [connection guide](assistant/skills/amiaffected-mac/references/connect.md) covers narrower scopes and offline connections. For a narrower or offline registration, omit `--connect` above and follow that guide with permission.
+6. **Stop for scan consent.** Only after the user chooses Mac scope and sharing, run the installed command below. Use the absolute path printed by setup for a custom prefix. Add `--offline` if requested. Avoid private paths and raw JSON. Report the data date, refresh status, limits, what appears loaded, what could happen and what to do first. Never apply a fix as part of this flow.
+
+```sh
+"$HOME/.cargo/bin/amiaffected-mac" scan --scope mac --share
+```
 
 </details>
 
 ## Install in Terminal
 
-You need macOS on Apple Silicon, Git, Apple's command line tools and a recent [Rust toolchain](https://rustup.rs/) with Cargo. Tested with Rust 1.94.1. Run this in a folder that does not already contain an `amicooked` checkout.
+This source build needs macOS on Apple Silicon, Apple’s command line tools with Python 3.9 or later and a recent Rust toolchain with Cargo. Run this in the extracted release folder.
 
 ```sh
-git clone --depth 1 https://github.com/justalmostgreat/amicooked.git && cd amicooked && ./install.sh
+./install.sh
 ```
 
-This downloads the source and locked Rust dependencies, builds the executable on your Mac and verifies the bundled offline database. It installs a link in Cargo's bin directory, normally `~/.cargo/bin`. It does not need administrator privileges, change your shell profile, connect an assistant or schedule a job. The installer leaves an existing unrelated command alone. If the command is outside your PATH, use the path printed by the installer or `./amicooked` from the checkout.
+The installer builds the locked Rust dependencies, checks the bundled database and tests the fictional demo. A clean build usually needs internet. The command is linked in `~/.cargo/bin` by default. No administrator access, schedule or assistant connection is required. Use the printed path or `./amiaffected-mac` from the build folder if the command is outside your PATH. The new command leaves older installations and unrelated commands alone.
 
 ## Try the offline demo
 
 ```sh
-amicooked demo --walkthrough
+amiaffected-mac demo --walkthrough
 ```
 
 Press Return to move from the finding to a simulated recheck. Press again to exit. The scanner evaluates a real advisory against simulated installation records and a simulated running helper. It does not inventory your Mac during the demo.
 
 ```text
-am i cooked?    /    SAMPLE MAC    /    OFFLINE
+Am I Affected?    /    SAMPLE MAC    /    OFFLINE
 
 FIX FIRST   CVE-2026-111497   ·   CRITICAL
 Playwright MCP  →  Node.js 26.12.0  →  Brotli 1.2.0
@@ -102,11 +101,11 @@ Playwright MCP  →  Node.js 26.12.0  →  Brotli 1.2.0
 ## Check your Mac
 
 ```sh
-amicooked check CVE-2026-111497 --scope mac
-amicooked scan --scope mac --kev --brief
-amicooked scan --scope mac --exposure running
-amicooked scan --scope mac --exposure network
-amicooked scan --scope folders --folder . --depth 6
+amiaffected-mac check CVE-2026-111497 --scope mac
+amiaffected-mac scan --scope mac --kev --brief
+amiaffected-mac scan --scope mac --exposure running
+amiaffected-mac scan --scope mac --exposure network
+amiaffected-mac scan --scope folders --folder . --depth 6
 ```
 
 | Scope | Coverage |
@@ -116,15 +115,17 @@ amicooked scan --scope folders --folder . --depth 6
 | `mac` | Also Homebrew, selected app and project environments, loaded files and listening TCP sockets |
 | `folders` | Only the project roots you supply with `--folder` |
 
-Without an explicit scope, the scanner uses the saved selection if present and defaults to standard. Use `--kev` to narrow the results to issues on [CISA's known-exploited list](https://github.com/cisagov/kev-data). Use `amicooked prompt CVE-2026-111497 --scope mac` for a fix plan to give an agent. Use `amicooked latest` to browse the bundled feed without checking local packages.
+Without an explicit scope, the scanner uses the saved selection if present and defaults to standard. Use `--kev` to narrow the results to issues on [CISA's known-exploited list](https://github.com/cisagov/kev-data). Use `amiaffected-mac prompt CVE-2026-111497 --scope mac` for a fix plan to give an agent. Use `amiaffected-mac latest` to browse the bundled feed without checking local packages.
 
 **Installed, loaded and reachable mean different things.** Seeing an affected file loaded is stronger evidence than seeing it in a cache. An active Python environment does not prove a particular module was imported. A client can process hostile data without listening on a port. A package match alone cannot establish whether your Mac was compromised.
 
 ## Privacy and limits
 
-Scans run locally. They do not upload your inventory or run discovered commands. Mac scope examines account-visible process metadata via `lsof` and `ps`. Use `--share` for a limited live view before a screenshare. Package names, versions, counts, advisories and suggested actions remain visible. Keep full output and JSON private.
+The scanner checks the OSV npm and PyPI change lists, Homebrew advisory records and CISA’s known-exploited list before vulnerability checks. It fetches public data independently of your installed packages. The sources see normal download information such as your IP address. A private local cache stores validated data. Failed updates leave previous data usable. A large backlog can take several checks. The result says when updates are partial. [How updates work](docs/updates.md)
 
-This release includes a **December 19, 2026** snapshot of OSV npm and PyPI records, Homebrew advisories and CISA IDs. No automatic updates are enabled. Check the date in the report. To install a newer release and snapshot when available, run `git pull --ff-only && ./install.sh` from the checkout. You can also use `--catalog PATH` for a compatible local snapshot.
+The included December 27, 2026 catalog has 286,771 advisory records. One warning can cover several packages. Use `--offline` with `scan`, `check`, `prompt`, `latest` or `mcp` to skip update requests. An explicit `--catalog PATH` pins a compatible database and disables refresh. The demo and tool inventory never download warnings.
+
+Mac mode reads account-visible process metadata using `lsof` and `ps`. It does not run discovered software. Chat and `--share` output can include package names, versions, counts, warnings and next steps. Keep full output and JSON private.
 
 For three specific Homebrew matches in ExifTool and Git, Mac scope also [checks what the installed build actually contains](docs/exposure.md#when-the-warning-is-about-a-component). A component may be present even if the affected feature is never used.
 
@@ -132,7 +133,7 @@ Coverage is limited to supported packages and locations. It excludes macOS itsel
 
 ## Optional assistant connection
 
-If you choose to connect a local MCP client, give it the absolute path to `amicooked` and the arguments `mcp --scope mac`. For a narrower scope use `mcp --scope standard`. The server supports five read-only tools over standard input and output. It refuses requests to expand the selected scope. The assistant receives summaries including public package names and versions. Your AI provider may process them remotely. For local-only use, stay in Terminal.
+If you choose to connect a local MCP client, give it the absolute path to `amiaffected-mac` and the arguments `mcp --scope mac`. For a narrower scope use `mcp --scope standard`. The server supports five tools that leave inspected software unchanged over standard input and output. It refuses requests to expand the selected scope. The assistant receives summaries including public package names and versions. Your AI provider may process them remotely. For local-only use, stay in Terminal.
 
 ## Verify a build
 
@@ -140,17 +141,16 @@ After installing from this checkout, run the following.
 
 ```sh
 cargo test --locked --manifest-path rust/Cargo.toml -- --include-ignored
-./amicooked demo --walkthrough
+./amiaffected-mac demo --walkthrough
 ```
 
-The test suite reads all 286,262 package advisory records in the bundled snapshot. A record can represent one of several packages affected by a single issue.
+The full Rust suite reads every packaged record. To test feed changes, failed downloads, cache recovery, the offline CLI and both assistant protocols with invented data, run the following after building.
 
-## Performance
-
-The Mac scan took a median **359 ms** over nine warm runs on one M5 Max. The executable used approximately 2.8 MiB on disk, with 75 MiB of advisory data. These figures exclude installation and downloads. Your results will depend on your packages and running processes.
-
-![Median offline times for one Apple Silicon Mac](docs/comparison.png)
+```sh
+python3 -IB tests/test_refresh.py
+python3 -IB tests/recording_smoke.py .
+```
 
 ## Remove
 
-Inspect the installed link with `ls -l "$(command -v amicooked)"`. Remove that link and the corresponding `lib/amicooked` directory under the same prefix. Delete the checkout if you no longer need it. If you registered an MCP client, remove that entry separately.
+Inspect the installed link with `ls -l "$(command -v amiaffected-mac)"`. Remove that link and the corresponding `lib/amiaffected-mac` directory under the same prefix. The downloaded data lives in `~/Library/Application Support/AmIAffectedMac/catalog.sqlite`. Deleting this cache returns the next check to bundled data. Delete the checkout if you no longer need it. If you registered an MCP client, remove that entry separately.
